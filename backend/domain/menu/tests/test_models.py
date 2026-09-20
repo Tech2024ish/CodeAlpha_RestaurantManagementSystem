@@ -1,0 +1,1 @@
+"""Menu model tests placeholder."""

@@ -1,0 +1,1 @@
+"""Table model tests placeholder."""
