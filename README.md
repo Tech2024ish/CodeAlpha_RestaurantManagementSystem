@@ -10,7 +10,7 @@ Copy `.env.example` to `.env`, choose a strong `DJANGO_SECRET_KEY` and `POSTGRES
 docker compose up --build
 ```
 
-The API is served at `http://localhost:8000/api/v1/`. Health probes are available at `/health/live` and `/health/ready`.
+The API is served at `http://localhost:8000/api/v1/`. Health probes are available at `/health/live` and `/health/ready`. Identity endpoints provide email registration, JWT login/refresh, logout revocation, current-user lookup, password changes, and password-reset foundations.
 
 For local development, install the `dev` extras and run `python backend/manage.py migrate` followed by `python backend/manage.py runserver`. PostgreSQL connection values are supplied exclusively by environment variables.
 

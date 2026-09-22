@@ -21,7 +21,7 @@ dev = ["pytest>=8.0", "pytest-django>=4.9", "ruff>=0.8", "mypy>=1.13", "django-s
 package-dir = {"" = "backend"}
 
 [tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "config.settings.development"
+DJANGO_SETTINGS_MODULE = "config.settings.test"
 python_files = ["test_*.py", "*_tests.py"]
 testpaths = ["backend", "tests"]
 
