@@ -1,1 +1,50 @@
-"""Menu models will be added with menu use cases."""
+# mypy: ignore-errors
+
+from django.core.validators import MinValueValidator
+from django.db import models
+
+
+class MenuCategory(models.Model):
+    restaurant = models.ForeignKey(
+        "restaurants.Restaurant", on_delete=models.CASCADE, related_name="menu_categories"
+    )
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    position = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["position", "name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["restaurant", "name"], name="unique_category_name_per_restaurant"
+            )
+        ]
+        indexes = [models.Index(fields=["restaurant", "is_active", "position"])]
+
+    def __str__(self):
+        return self.name
+
+
+class MenuItem(models.Model):
+    category = models.ForeignKey(MenuCategory, on_delete=models.CASCADE, related_name="items")
+    name = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
+    is_available = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["category", "name"], name="unique_item_name_per_category"
+            )
+        ]
+        indexes = [models.Index(fields=["category", "is_available"])]
+
+    def __str__(self):
+        return self.name

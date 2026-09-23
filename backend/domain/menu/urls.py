@@ -1,5 +1,8 @@
-from django.urls import path
+from rest_framework.routers import DefaultRouter
 
-from .views import MenuEndpoint
+from .views import MenuCategoryViewSet, MenuItemViewSet
 
-urlpatterns = [path("", MenuEndpoint.as_view(), name="menu-root")]
+router = DefaultRouter()
+router.register("categories", MenuCategoryViewSet, basename="menu-category")
+router.register("items", MenuItemViewSet, basename="menu-item")
+urlpatterns = router.urls
