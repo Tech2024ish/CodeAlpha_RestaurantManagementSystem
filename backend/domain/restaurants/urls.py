@@ -1,5 +1,7 @@
-from django.urls import path
+from rest_framework.routers import DefaultRouter
 
-from .views import RestaurantEndpoint
+from .views import RestaurantViewSet
 
-urlpatterns = [path("", RestaurantEndpoint.as_view(), name="restaurants-root")]
+router = DefaultRouter()
+router.register("", RestaurantViewSet, basename="restaurant")
+urlpatterns = router.urls
