@@ -1,4 +1,5 @@
-from .models import Restaurant
+from .models import Restaurant, RestaurantMembership
+from .permissions import RestaurantRolePolicy
 
 
 def restaurants_for_owner(*, owner):
@@ -22,3 +23,24 @@ def active_restaurant_with_menu(*, restaurant_id):
         )
         .first()
     )
+
+
+def restaurant_for_member_visibility(*, restaurant_id, user):
+    restaurant = Restaurant.objects.filter(id=restaurant_id).first()
+    if restaurant is not None and RestaurantRolePolicy.can_view_members(
+        user=user, restaurant=restaurant
+    ):
+        return restaurant
+    return None
+
+
+def restaurant_for_owner(*, restaurant_id, owner):
+    return Restaurant.objects.filter(id=restaurant_id, owner=owner).first()
+
+
+def memberships_for_restaurant(*, restaurant):
+    return RestaurantMembership.objects.filter(restaurant=restaurant).select_related("user")
+
+
+def membership_for_restaurant(*, restaurant, membership_id):
+    return memberships_for_restaurant(restaurant=restaurant).filter(id=membership_id).first()

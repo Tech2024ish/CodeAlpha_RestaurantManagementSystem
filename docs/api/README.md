@@ -20,3 +20,5 @@ Register with `email`, `password`, and optional names. Obtain an access/refresh 
 Domain route placeholders require JWT authentication and return `501` until business APIs are implemented. `/health/live` is process-only; `/health/ready` validates database connectivity.
 
 Restaurant management endpoints are JWT-protected and scoped to the authenticated owner: `GET, POST /restaurants/` and `GET, PUT, PATCH, DELETE /restaurants/{id}/`. Menu management follows the same ownership boundary with `/menu/categories/` and `/menu/items/`; optional query filters are `restaurant`, `category`, `active`, `available`, and `search` as applicable. `GET /restaurants/{id}/menu/` is public and returns only active restaurant categories and available items.
+
+Restaurant membership is JWT-protected. Owners can list, add, update, and remove members through `/restaurants/{restaurant_id}/members/` and `/restaurants/{restaurant_id}/members/{member_id}/`. Creation accepts an existing `user_id` and either `manager` or `staff`; ownership cannot be assigned through this API. Managers may list members, while staff have no membership-management access.
