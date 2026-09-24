@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 
 from domain.menu.serializers import PublicMenuSerializer
 
+from .models import Restaurant
 from .permissions import HasRestaurantAccess
 from .selectors import (
     active_restaurant_with_menu,
@@ -13,18 +14,31 @@ from .selectors import (
     memberships_for_restaurant,
     restaurant_for_member_visibility,
     restaurant_for_owner,
+    restaurant_for_table_access,
     restaurants_for_owner,
+    table_for_restaurant,
+    tables_for_restaurant,
 )
 from .serializers import (
     AddRestaurantMemberSerializer,
     RestaurantMembershipSerializer,
     RestaurantSerializer,
+    RestaurantTableSerializer,
     UpdateRestaurantMemberSerializer,
 )
-from .services import add_member, change_member_role, create_restaurant, remove_member
+from .services import (
+    add_member,
+    change_member_role,
+    create_restaurant,
+    create_table,
+    delete_table,
+    remove_member,
+    update_table,
+)
 
 
 class RestaurantViewSet(viewsets.ModelViewSet):
+    queryset = Restaurant.objects.all()
     serializer_class = RestaurantSerializer
     permission_classes = [HasRestaurantAccess]
 
@@ -118,3 +132,66 @@ class RestaurantMemberDetailView(APIView):
 
             raise NotFound()
         return membership
+
+
+class RestaurantTablesView(APIView):
+    def get(self, request, restaurant_id):
+        restaurant = self._restaurant(request, restaurant_id)
+        return Response(
+            RestaurantTableSerializer(
+                tables_for_restaurant(
+                    restaurant=restaurant, status=request.query_params.get("status")
+                ),
+                many=True,
+            ).data
+        )
+
+    def post(self, request, restaurant_id):
+        restaurant = self._restaurant(request, restaurant_id, write=True)
+        serializer = RestaurantTableSerializer(
+            data=request.data, context={"restaurant": restaurant}
+        )
+        serializer.is_valid(raise_exception=True)
+        table = create_table(restaurant=restaurant, **serializer.validated_data)
+        return Response(RestaurantTableSerializer(table).data, status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _restaurant(request, restaurant_id, write=False):
+        restaurant = restaurant_for_table_access(
+            restaurant_id=restaurant_id, user=request.user, write=write
+        )
+        if restaurant is None:
+            from rest_framework.exceptions import NotFound
+
+            raise NotFound()
+        return restaurant
+
+
+class RestaurantTableDetailView(RestaurantTablesView):
+    def get(self, request, restaurant_id, table_id):
+        return Response(
+            RestaurantTableSerializer(self._table(request, restaurant_id, table_id)).data
+        )
+
+    def patch(self, request, restaurant_id, table_id):
+        table = self._table(request, restaurant_id, table_id, write=True)
+        serializer = RestaurantTableSerializer(
+            table, data=request.data, partial=True, context={"restaurant": table.restaurant}
+        )
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            RestaurantTableSerializer(update_table(table=table, **serializer.validated_data)).data
+        )
+
+    def delete(self, request, restaurant_id, table_id):
+        delete_table(table=self._table(request, restaurant_id, table_id, write=True))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def _table(self, request, restaurant_id, table_id, write=False):
+        restaurant = self._restaurant(request, restaurant_id, write=write)
+        table = table_for_restaurant(restaurant=restaurant, table_id=table_id)
+        if table is None:
+            from rest_framework.exceptions import NotFound
+
+            raise NotFound()
+        return table

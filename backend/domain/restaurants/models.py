@@ -52,3 +52,36 @@ class RestaurantMembership(models.Model):
 
     def __str__(self):
         return f"{self.user} at {self.restaurant} ({self.role})"
+
+
+class RestaurantTable(models.Model):
+    class Status(models.TextChoices):
+        AVAILABLE = "available", "Available"
+        OCCUPIED = "occupied", "Occupied"
+        RESERVED = "reserved", "Reserved"
+        INACTIVE = "inactive", "Inactive"
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="tables")
+    table_number = models.PositiveIntegerField()
+    capacity = models.PositiveIntegerField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.AVAILABLE)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["table_number", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["restaurant", "table_number"], name="unique_table_number_per_restaurant"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(table_number__gt=0), name="restaurant_table_number_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(capacity__gt=0), name="restaurant_table_capacity_positive"
+            ),
+        ]
+        indexes = [models.Index(fields=["restaurant", "status"])]
+
+    def __str__(self):
+        return f"{self.restaurant} table {self.table_number}"
