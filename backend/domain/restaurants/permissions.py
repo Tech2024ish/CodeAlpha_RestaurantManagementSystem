@@ -12,7 +12,7 @@ class HasRestaurantAccess(BasePermission):
 
 
 class RestaurantRolePolicy:
-    """Central policy for membership administration; future domains can reuse it."""
+    """Central policy for membership and operational restaurant resources."""
 
     @staticmethod
     def is_owner(*, user, restaurant):
@@ -26,3 +26,28 @@ class RestaurantRolePolicy:
                 restaurant=restaurant, user=user, role=RestaurantMembership.Role.MANAGER
             ).exists()
         )
+
+    @staticmethod
+    def role_for(*, user, restaurant):
+        if RestaurantRolePolicy.is_owner(user=user, restaurant=restaurant):
+            return RestaurantMembership.Role.OWNER
+        return (
+            RestaurantMembership.objects.filter(restaurant=restaurant, user=user)
+            .values_list("role", flat=True)
+            .first()
+        )
+
+    @staticmethod
+    def can_view_tables(*, user, restaurant):
+        return RestaurantRolePolicy.role_for(user=user, restaurant=restaurant) in {
+            RestaurantMembership.Role.OWNER,
+            RestaurantMembership.Role.MANAGER,
+            RestaurantMembership.Role.STAFF,
+        }
+
+    @staticmethod
+    def can_manage_tables(*, user, restaurant):
+        return RestaurantRolePolicy.role_for(user=user, restaurant=restaurant) in {
+            RestaurantMembership.Role.OWNER,
+            RestaurantMembership.Role.MANAGER,
+        }

@@ -1,4 +1,4 @@
-from .models import Restaurant, RestaurantMembership
+from .models import Restaurant, RestaurantMembership, RestaurantTable
 from .permissions import RestaurantRolePolicy
 
 
@@ -44,3 +44,24 @@ def memberships_for_restaurant(*, restaurant):
 
 def membership_for_restaurant(*, restaurant, membership_id):
     return memberships_for_restaurant(restaurant=restaurant).filter(id=membership_id).first()
+
+
+def restaurant_for_table_access(*, restaurant_id, user, write=False):
+    restaurant = Restaurant.objects.filter(id=restaurant_id).first()
+    if restaurant is None:
+        return None
+    allowed = (
+        RestaurantRolePolicy.can_manage_tables(user=user, restaurant=restaurant)
+        if write
+        else RestaurantRolePolicy.can_view_tables(user=user, restaurant=restaurant)
+    )
+    return restaurant if allowed else None
+
+
+def tables_for_restaurant(*, restaurant, status=None):
+    queryset = RestaurantTable.objects.filter(restaurant=restaurant).select_related("restaurant")
+    return queryset.filter(status=status) if status else queryset
+
+
+def table_for_restaurant(*, restaurant, table_id):
+    return tables_for_restaurant(restaurant=restaurant).filter(id=table_id).first()
