@@ -24,6 +24,7 @@ urlpatterns = [
     path("health/ready", ready, name="health-ready"),
     path("api/v1/auth/", include("domain.identity.urls")),
     path("api/v1/restaurants/", include("domain.restaurants.urls")),
+    path("api/v1/restaurants/", include("domain.reservations.restaurant_urls")),
     path("api/v1/menu/", include("domain.menu.urls")),
     path("api/v1/tables/", include("domain.tables.urls")),
     path("api/v1/reservations/", include("domain.reservations.urls")),

@@ -8,7 +8,7 @@ All public endpoints are versioned below `/api/v1/`.
 | Restaurants | `/restaurants/` |
 | Menu | `/menu/categories/`, `/menu/items/` |
 | Tables | `/tables/` |
-| Reservations | `/reservations/` |
+| Reservations | `/restaurants/{restaurant_id}/reservations/` |
 | Orders | `/orders/` |
 | Inventory | `/inventory/` |
 | Reports | `/reports/` |
@@ -17,10 +17,12 @@ Register with `email`, `password`, and optional names. Obtain an access/refresh 
 
 `/auth/me/` returns only safe user profile fields. Password changes and completed password resets revoke outstanding refresh tokens. Password-reset requests always return the same response, whether or not the email exists; delivery currently uses Django's configured email backend through the notification abstraction.
 
-Domain route placeholders require JWT authentication and return `501` until business APIs are implemented. `/health/live` is process-only; `/health/ready` validates database connectivity.
+Orders, inventory, and reports remain placeholders. `/health/live` is process-only; `/health/ready` validates database connectivity.
 
 Restaurant management endpoints are JWT-protected and scoped to the authenticated owner: `GET, POST /restaurants/` and `GET, PUT, PATCH, DELETE /restaurants/{id}/`. Menu management follows the same ownership boundary with `/menu/categories/` and `/menu/items/`; optional query filters are `restaurant`, `category`, `active`, `available`, and `search` as applicable. `GET /restaurants/{id}/menu/` is public and returns only active restaurant categories and available items.
 
 Restaurant membership is JWT-protected. Owners can list, add, update, and remove members through `/restaurants/{restaurant_id}/members/` and `/restaurants/{restaurant_id}/members/{member_id}/`. Creation accepts an existing `user_id` and either `manager` or `staff`; ownership cannot be assigned through this API. Managers may list members, while staff have no membership-management access.
 
-Restaurant tables are JWT-protected under `/restaurants/{restaurant_id}/tables/` and `/restaurants/{restaurant_id}/tables/{table_id}/`. Tables have a restaurant-scoped `table_number`, positive `capacity`, and one of `available`, `occupied`, `reserved`, or `inactive` statuses. Owners and managers have full table CRUD access; staff are read-only. Table deletion is currently a hard delete because reservations and orders are not yet implemented.
+Restaurant tables are JWT-protected under `/restaurants/{restaurant_id}/tables/` and `/restaurants/{restaurant_id}/tables/{table_id}/`. Tables have a restaurant-scoped `table_number`, positive `capacity`, and one of `available`, `occupied`, `reserved`, or `inactive` statuses. Owners and managers have full table CRUD access; staff are read-only. Table deletion is a hard delete when no reservation references the table; referenced tables are protected.
+
+Reservations are JWT-protected under `/restaurants/{restaurant_id}/reservations/` and `/restaurants/{restaurant_id}/reservations/{reservation_id}/`. List filters are `status`, `date` (`YYYY-MM-DD`), and `table`; responses use the shared page-number pagination. Owners and managers can create, view, update, and cancel reservations. Staff can create and view but cannot modify or cancel. Creation defaults to `pending`; `DELETE` cancels without deleting the record. Overlapping pending/confirmed bookings for one table return HTTP 409, while cancelled bookings do not block availability. Reservation times must be future times, end after start, and party size cannot exceed an active table's capacity. The authenticated user is recorded as the customer; customer identity and restaurant are not client-assignable.
