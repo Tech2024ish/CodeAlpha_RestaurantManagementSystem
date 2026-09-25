@@ -67,3 +67,19 @@ class RestaurantRolePolicy:
     @staticmethod
     def can_manage_reservations(*, user, restaurant):
         return RestaurantRolePolicy.can_manage_tables(user=user, restaurant=restaurant)
+
+    @staticmethod
+    def can_view_orders(*, user, restaurant):
+        return RestaurantRolePolicy.can_view_tables(user=user, restaurant=restaurant)
+
+    @staticmethod
+    def can_create_orders(*, user, restaurant):
+        return RestaurantRolePolicy.can_view_tables(user=user, restaurant=restaurant)
+
+    @staticmethod
+    def can_operate_orders(*, user, restaurant):
+        return RestaurantRolePolicy.can_view_tables(user=user, restaurant=restaurant)
+
+    @staticmethod
+    def can_manage_orders(*, user, restaurant):
+        return RestaurantRolePolicy.can_manage_tables(user=user, restaurant=restaurant)
