@@ -51,3 +51,19 @@ class RestaurantRolePolicy:
             RestaurantMembership.Role.OWNER,
             RestaurantMembership.Role.MANAGER,
         }
+
+    @staticmethod
+    def can_view_reservations(*, user, restaurant):
+        return RestaurantRolePolicy.role_for(user=user, restaurant=restaurant) in {
+            RestaurantMembership.Role.OWNER,
+            RestaurantMembership.Role.MANAGER,
+            RestaurantMembership.Role.STAFF,
+        }
+
+    @staticmethod
+    def can_create_reservations(*, user, restaurant):
+        return RestaurantRolePolicy.can_view_reservations(user=user, restaurant=restaurant)
+
+    @staticmethod
+    def can_manage_reservations(*, user, restaurant):
+        return RestaurantRolePolicy.can_manage_tables(user=user, restaurant=restaurant)

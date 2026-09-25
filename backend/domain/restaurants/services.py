@@ -1,3 +1,6 @@
+from django.db.models.deletion import ProtectedError
+from rest_framework.exceptions import ValidationError
+
 from .models import Restaurant, RestaurantMembership, RestaurantTable
 
 
@@ -31,4 +34,7 @@ def update_table(*, table, **data):
 
 
 def delete_table(*, table):
-    table.delete()
+    try:
+        table.delete()
+    except ProtectedError as exc:
+        raise ValidationError("A table with reservations cannot be deleted.") from exc
