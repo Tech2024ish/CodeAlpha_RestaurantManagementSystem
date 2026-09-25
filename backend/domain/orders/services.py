@@ -1,1 +1,193 @@
-"""Order command use cases belong here."""
+from decimal import Decimal
+
+from django.db import transaction
+from rest_framework.exceptions import NotFound, ValidationError
+
+from domain.menu.models import MenuItem
+from domain.reservations.models import Reservation
+from domain.restaurants.models import Restaurant, RestaurantTable
+
+from .models import Order, OrderItem
+from .state_machine import can_transition
+
+EDITABLE_ITEM_STATUSES = (Order.Status.PENDING, Order.Status.CONFIRMED)
+
+
+def _locked_order(*, restaurant: Restaurant, order_id: int) -> Order:
+    order = Order.objects.select_for_update().filter(pk=order_id, restaurant=restaurant).first()
+    if order is None:
+        raise NotFound()
+    return order
+
+
+def _ensure_items_editable(order: Order) -> None:
+    if order.status not in EDITABLE_ITEM_STATUSES:
+        raise ValidationError("Order items can only change while an order is pending or confirmed.")
+
+
+def _recalculate_totals(order: Order) -> Order:
+    subtotal = sum(
+        OrderItem.objects.filter(order=order).values_list("line_total", flat=True),
+        start=Decimal("0.00"),
+    )
+    order.subtotal = subtotal
+    order.total = subtotal
+    order.save(update_fields=["subtotal", "total", "updated_at"])
+    return order
+
+
+@transaction.atomic
+def create_order(
+    *, restaurant: Restaurant, customer=None, table_id=None, reservation_id=None, notes="", items
+) -> Order:
+    if not items:
+        raise ValidationError({"items": "An order must contain at least one item."})
+    if not restaurant.is_active:
+        raise ValidationError("Orders cannot be created for an inactive restaurant.")
+
+    reservation = None
+    if reservation_id is not None:
+        reservation = (
+            Reservation.objects.select_for_update()
+            .filter(pk=reservation_id, restaurant=restaurant)
+            .first()
+        )
+        if reservation is None:
+            raise ValidationError({"reservation_id": "Invalid reservation for this restaurant."})
+        if reservation.table.restaurant_id != restaurant.pk:
+            raise ValidationError(
+                {"reservation_id": "Reservation table does not match its restaurant."}
+            )
+        if table_id is None:
+            table_id = reservation.table.pk
+        elif table_id != reservation.table.pk:
+            raise ValidationError({"table_id": "Table must match the selected reservation."})
+
+    table = None
+    if table_id is not None:
+        table = (
+            RestaurantTable.objects.select_for_update()
+            .filter(pk=table_id, restaurant=restaurant)
+            .first()
+        )
+        if table is None:
+            raise ValidationError({"table_id": "Invalid table for this restaurant."})
+        if table.status == RestaurantTable.Status.INACTIVE:
+            raise ValidationError({"table_id": "Inactive tables cannot accept new orders."})
+
+    menu_item_ids = sorted({item["menu_item_id"] for item in items})
+    locked_items = list(
+        MenuItem.objects.select_for_update()
+        .select_related("category")
+        .filter(pk__in=menu_item_ids, category__restaurant=restaurant)
+        .order_by("pk")
+    )
+    items_by_id = {item.pk: item for item in locked_items}
+
+    order = Order.objects.create(
+        restaurant=restaurant,
+        table=table,
+        reservation=reservation,
+        customer=customer,
+        notes=notes,
+    )
+    for requested_item in items:
+        menu_item = items_by_id.get(requested_item["menu_item_id"])
+        if menu_item is None or not menu_item.is_available or not menu_item.category.is_active:
+            raise ValidationError(
+                {"items": "Each item must be available in this restaurant's active menu."}
+            )
+        _create_item(order=order, menu_item=menu_item, quantity=requested_item["quantity"])
+    return _recalculate_totals(order)
+
+
+def _create_item(*, order: Order, menu_item: MenuItem, quantity: int) -> OrderItem:
+    if quantity <= 0:
+        raise ValidationError({"quantity": "Quantity must be greater than zero."})
+    unit_price = menu_item.price
+    return OrderItem.objects.create(
+        order=order,
+        menu_item=menu_item,
+        item_name=menu_item.name,
+        unit_price=unit_price,
+        quantity=quantity,
+        line_total=unit_price * Decimal(quantity),
+    )
+
+
+@transaction.atomic
+def update_order(*, restaurant: Restaurant, order_id: int, data: dict) -> Order:
+    order = _locked_order(restaurant=restaurant, order_id=order_id)
+    if order.status in (Order.Status.CANCELLED, Order.Status.COMPLETED):
+        raise ValidationError("Terminal orders cannot be modified.")
+    fields = []
+    target_status = data.get("status")
+    if target_status is not None and target_status != order.status:
+        if not can_transition(order.status, target_status):
+            raise ValidationError(
+                {"status": f"Cannot transition order from {order.status} to {target_status}."}
+            )
+        order.status = target_status
+        fields.append("status")
+    if "notes" in data:
+        order.notes = data["notes"]
+        fields.append("notes")
+    if fields:
+        order.save(update_fields=[*fields, "updated_at"])
+    return order
+
+
+def cancel_order(*, restaurant: Restaurant, order_id: int) -> Order:
+    return update_order(
+        restaurant=restaurant, order_id=order_id, data={"status": Order.Status.CANCELLED}
+    )
+
+
+@transaction.atomic
+def add_order_item(
+    *, restaurant: Restaurant, order_id: int, menu_item_id: int, quantity: int
+) -> OrderItem:
+    order = _locked_order(restaurant=restaurant, order_id=order_id)
+    _ensure_items_editable(order)
+    menu_item = (
+        MenuItem.objects.select_for_update()
+        .select_related("category")
+        .filter(pk=menu_item_id, category__restaurant=restaurant)
+        .first()
+    )
+    if menu_item is None or not menu_item.is_available or not menu_item.category.is_active:
+        raise ValidationError({"menu_item_id": "Invalid or unavailable item for this restaurant."})
+    order_item = _create_item(order=order, menu_item=menu_item, quantity=quantity)
+    _recalculate_totals(order)
+    return order_item
+
+
+@transaction.atomic
+def update_order_item(
+    *, restaurant: Restaurant, order_id: int, item_id: int, quantity: int
+) -> OrderItem:
+    order = _locked_order(restaurant=restaurant, order_id=order_id)
+    _ensure_items_editable(order)
+    order_item = OrderItem.objects.select_for_update().filter(order=order, pk=item_id).first()
+    if order_item is None:
+        raise NotFound()
+    if quantity <= 0:
+        raise ValidationError({"quantity": "Quantity must be greater than zero."})
+    order_item.quantity = quantity
+    order_item.line_total = order_item.unit_price * Decimal(quantity)
+    order_item.save(update_fields=["quantity", "line_total", "updated_at"])
+    _recalculate_totals(order)
+    return order_item
+
+
+@transaction.atomic
+def remove_order_item(*, restaurant: Restaurant, order_id: int, item_id: int) -> None:
+    order = _locked_order(restaurant=restaurant, order_id=order_id)
+    _ensure_items_editable(order)
+    order_item = OrderItem.objects.select_for_update().filter(order=order, pk=item_id).first()
+    if order_item is None:
+        raise NotFound()
+    if OrderItem.objects.filter(order=order).count() <= 1:
+        raise ValidationError("An order must contain at least one item.")
+    order_item.delete()
+    _recalculate_totals(order)

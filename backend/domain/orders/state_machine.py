@@ -1,11 +1,11 @@
 from collections.abc import Mapping
 
 ORDER_TRANSITIONS: Mapping[str, frozenset[str]] = {
-    "draft": frozenset({"submitted", "cancelled"}),
-    "submitted": frozenset({"accepted", "cancelled"}),
-    "accepted": frozenset({"preparing", "cancelled"}),
-    "preparing": frozenset({"ready"}),
-    "ready": frozenset({"completed"}),
+    "pending": frozenset({"confirmed", "cancelled"}),
+    "confirmed": frozenset({"preparing", "cancelled"}),
+    "preparing": frozenset({"ready", "cancelled"}),
+    "ready": frozenset({"served", "cancelled"}),
+    "served": frozenset({"completed"}),
     "completed": frozenset(),
     "cancelled": frozenset(),
 }
