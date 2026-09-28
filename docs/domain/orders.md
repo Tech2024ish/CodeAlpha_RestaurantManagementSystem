@@ -9,7 +9,8 @@ Each `OrderItem` keeps a snapshot of the menu item name and unit price at the ti
 it is added. The source `MenuItem` can later be renamed, repriced, or deleted
 without changing the historical order line. Line totals use decimal arithmetic;
 order subtotal and total are recalculated transactionally from stored line totals.
-There are no taxes, discounts, fees, payments, or inventory effects in this phase.
+No taxes, discounts, fees, or inventory effects are applied. Internal payment
+records are documented in the [payment domain](payments.md).
 
 Statuses are `pending`, `confirmed`, `preparing`, `ready`, `served`, `cancelled`,
 and `completed`. The state machine allows the forward lifecycle
@@ -20,7 +21,9 @@ Owners and managers can create, read, update notes/status, and cancel. Staff can
 create/read and transition valid statuses, but cannot edit order notes or use the
 delete/cancel endpoint or change status to `cancelled`. Order lines can be added, repriced from the current menu,
 quantity-updated, or removed while the order is pending/confirmed; orders must
-retain at least one item. All order and item reads/mutations are restaurant-scoped.
+retain at least one item. After a payment is recorded, item changes and cancellation
+are blocked to preserve the paid balance. All order and item reads/mutations are
+restaurant-scoped.
 
 The nested order workflow also exposes explicit `POST` transitions at
 `/api/v1/restaurants/{restaurant_id}/orders/{order_id}/{action}/`, where action is
