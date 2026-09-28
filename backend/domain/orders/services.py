@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.apps import apps
 from django.db import transaction
 from rest_framework.exceptions import NotFound, ValidationError
 
@@ -23,6 +24,13 @@ def _locked_order(*, restaurant: Restaurant, order_id: int) -> Order:
 def _ensure_items_editable(order: Order) -> None:
     if order.status not in EDITABLE_ITEM_STATUSES:
         raise ValidationError("Order items can only change while an order is pending or confirmed.")
+    if _has_recorded_payments(order):
+        raise ValidationError("Order items cannot change after a payment has been recorded.")
+
+
+def _has_recorded_payments(order: Order) -> bool:
+    payment_model = apps.get_model("payments", "Payment")
+    return payment_model.objects.filter(order_id=order.pk).exists()
 
 
 def _recalculate_totals(order: Order) -> Order:
@@ -123,6 +131,8 @@ def update_order(*, restaurant: Restaurant, order_id: int, data: dict) -> Order:
     fields = []
     target_status = data.get("status")
     if target_status is not None:
+        if target_status == Order.Status.CANCELLED and _has_recorded_payments(order):
+            raise ValidationError("Orders with recorded payments cannot be cancelled.")
         if not can_transition(order.status, target_status):
             raise ValidationError(
                 {"status": f"Cannot transition order from {order.status} to {target_status}."}

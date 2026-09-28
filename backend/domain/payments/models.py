@@ -1,0 +1,80 @@
+# mypy: ignore-errors
+
+from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import MinValueValidator
+from django.db import models
+
+from domain.orders.models import Order
+from domain.restaurants.models import Restaurant
+
+
+class Payment(models.Model):
+    class Method(models.TextChoices):
+        CASH = "cash", "Cash"
+        MOBILE_MONEY = "mobile_money", "Mobile money"
+        CARD = "card", "Card"
+        BANK_TRANSFER = "bank_transfer", "Bank transfer"
+
+    class Status(models.TextChoices):
+        COMPLETED = "completed", "Completed"
+
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="payments")
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.PROTECT, related_name="payments")
+    amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)],
+    )
+    payment_method = models.CharField(max_length=24, choices=Method.choices)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.COMPLETED, editable=False
+    )
+    idempotency_key = models.UUIDField()
+    reference = models.CharField(max_length=120, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="recorded_payments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0), name="payment_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["completed"]), name="payment_status_valid"
+            ),
+            models.UniqueConstraint(
+                fields=["order", "idempotency_key"], name="payment_order_idempotency_unique"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["restaurant", "created_at"]),
+            models.Index(fields=["order", "created_at"]),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None and type(self).objects.filter(pk=self.pk).exists():
+            raise DjangoValidationError("Payment records are immutable.")
+        order_restaurant_id = (
+            Order.objects.filter(pk=self.order_id).values_list("restaurant_id", flat=True).first()
+        )
+        if order_restaurant_id is None:
+            raise DjangoValidationError({"order": "A valid order is required."})
+        if self.restaurant_id is None:
+            self.restaurant_id = order_restaurant_id
+        elif self.restaurant_id != order_restaurant_id:
+            raise DjangoValidationError(
+                {"restaurant": "Payment and order must share a restaurant."}
+            )
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise DjangoValidationError("Payment records cannot be deleted.")
+
+    def __str__(self):
+        return f"Payment {self.pk} for order {self.order_id}: {self.amount}"

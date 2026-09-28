@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "domain.tables",
     "domain.reservations",
     "domain.orders",
+    "domain.payments",
     "domain.inventory",
     "domain.analytics",
 ]
