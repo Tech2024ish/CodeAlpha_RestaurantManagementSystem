@@ -5,6 +5,7 @@ from .views import (
     RestaurantOrderItemDetailView,
     RestaurantOrderItemsView,
     RestaurantOrdersView,
+    RestaurantOrderTransitionView,
 )
 
 urlpatterns = [
@@ -27,5 +28,10 @@ urlpatterns = [
         "<int:restaurant_id>/orders/<int:order_id>/items/<int:item_id>/",
         RestaurantOrderItemDetailView.as_view(),
         name="restaurant-order-item-detail",
+    ),
+    path(
+        "<int:restaurant_id>/orders/<int:order_id>/<str:action>/",
+        RestaurantOrderTransitionView.as_view(),
+        name="restaurant-order-transition",
     ),
 ]

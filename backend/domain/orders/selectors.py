@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from domain.restaurants.models import Restaurant
 from domain.restaurants.permissions import RestaurantRolePolicy
@@ -30,11 +30,14 @@ def orders_for_restaurant(
     customer_id=None,
     created_from: date | None = None,
     created_to: date | None = None,
+    created_after: datetime | None = None,
+    created_before: datetime | None = None,
 ):
     queryset = (
         Order.objects.filter(restaurant=restaurant)
         .select_related("restaurant", "table", "reservation", "customer")
         .prefetch_related("order_items")
+        .order_by("-created_at", "-id")
     )
     if status:
         queryset = queryset.filter(status=status)
@@ -48,6 +51,10 @@ def orders_for_restaurant(
         queryset = queryset.filter(created_at__date__gte=created_from)
     if created_to is not None:
         queryset = queryset.filter(created_at__date__lte=created_to)
+    if created_after is not None:
+        queryset = queryset.filter(created_at__gt=created_after)
+    if created_before is not None:
+        queryset = queryset.filter(created_at__lt=created_before)
     return queryset
 
 
