@@ -1,5 +1,6 @@
 import json
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
+from datetime import timezone as datetime_timezone
 from decimal import Decimal
 
 from django.test import TestCase
@@ -92,6 +93,9 @@ class OrderAPITests(TestCase):
         base = f"{self.detail_url(order_id)}items/"
         return base if item_id is None else f"{base}{item_id}/"
 
+    def action_url(self, order_id, action):
+        return f"{self.detail_url(order_id)}{action}/"
+
     def payload(self, **overrides):
         value = {
             "table_id": self.table.id,
@@ -144,6 +148,12 @@ class OrderAPITests(TestCase):
         )
         self.assertEqual(
             self.json_patch(self.detail_url(order_id), {"notes": "forbidden"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.json_patch(
+                self.detail_url(order_id), {"status": Order.Status.CANCELLED}
+            ).status_code,
             403,
         )
         line = created.data["items"][0]
@@ -325,3 +335,52 @@ class OrderAPITests(TestCase):
             ).status_code,
             400,
         )
+
+    def test_explicit_workflow_actions_follow_lifecycle_and_preserve_legacy_patch(self):
+        self.authenticate(self.owner)
+        created = self.json_post(self.orders_url(), self.payload())
+        order_id = created.data["id"]
+        for action, expected in (
+            ("confirm", Order.Status.CONFIRMED),
+            ("prepare", Order.Status.PREPARING),
+            ("ready", Order.Status.READY),
+            ("serve", Order.Status.SERVED),
+            ("complete", Order.Status.COMPLETED),
+        ):
+            response = self.client.post(self.action_url(order_id, action))
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(response.data["status"], expected)
+            if action == "confirm":
+                repeated = self.client.post(self.action_url(order_id, action))
+                self.assertEqual(repeated.status_code, 400)
+        invalid = self.client.post(self.action_url(order_id, "confirm"))
+        self.assertEqual(invalid.status_code, 400)
+
+    def test_staff_can_use_operational_actions_but_not_cancel(self):
+        self.authenticate(self.staff)
+        order = self.json_post(self.orders_url(), self.payload()).data
+        response = self.client.post(self.action_url(order["id"], "confirm"))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.client.delete(self.detail_url(order["id"])).status_code, 404)
+
+    def test_timestamp_filter_requires_timezone_and_filters_inside_bounds(self):
+        self.authenticate(self.owner)
+        first = self.json_post(self.orders_url(), self.payload()).data
+        second = self.json_post(self.orders_url(), self.payload()).data
+        start = datetime(2026, 9, 1, tzinfo=datetime_timezone.utc)
+        end = datetime(2026, 9, 2, tzinfo=datetime_timezone.utc)
+        Order.objects.filter(pk=first["id"]).update(created_at=start)
+        Order.objects.filter(pk=second["id"]).update(created_at=end)
+        response = self.client.get(
+            self.orders_url() + "?created_after=2026-08-31T00:00:00Z"
+            "&created_before=2026-09-02T00:00:00Z"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual([row["id"] for row in response.data["results"]], [first["id"]])
+        naive = self.client.get(self.orders_url() + "?created_after=2026-09-01T00:00:00")
+        self.assertEqual(naive.status_code, 400)
+        invalid_range = self.client.get(
+            self.orders_url() + "?created_after=2026-09-02T00:00:00Z"
+            "&created_before=2026-09-01T00:00:00Z"
+        )
+        self.assertEqual(invalid_range.status_code, 400)

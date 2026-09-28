@@ -122,7 +122,7 @@ def update_order(*, restaurant: Restaurant, order_id: int, data: dict) -> Order:
         raise ValidationError("Terminal orders cannot be modified.")
     fields = []
     target_status = data.get("status")
-    if target_status is not None and target_status != order.status:
+    if target_status is not None:
         if not can_transition(order.status, target_status):
             raise ValidationError(
                 {"status": f"Cannot transition order from {order.status} to {target_status}."}
@@ -141,6 +141,11 @@ def cancel_order(*, restaurant: Restaurant, order_id: int) -> Order:
     return update_order(
         restaurant=restaurant, order_id=order_id, data={"status": Order.Status.CANCELLED}
     )
+
+
+def transition_order(*, restaurant: Restaurant, order_id: int, target_status: str) -> Order:
+    """Apply one validated lifecycle transition while holding the order row lock."""
+    return update_order(restaurant=restaurant, order_id=order_id, data={"status": target_status})
 
 
 @transaction.atomic
