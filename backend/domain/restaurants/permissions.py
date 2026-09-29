@@ -83,3 +83,8 @@ class RestaurantRolePolicy:
     @staticmethod
     def can_manage_orders(*, user, restaurant):
         return RestaurantRolePolicy.can_manage_tables(user=user, restaurant=restaurant)
+
+    @staticmethod
+    def can_view_reports(*, user, restaurant):
+        """Financial/operational reports are restricted to restaurant leadership."""
+        return RestaurantRolePolicy.can_manage_tables(user=user, restaurant=restaurant)
