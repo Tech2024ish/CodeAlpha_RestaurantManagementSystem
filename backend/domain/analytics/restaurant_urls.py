@@ -4,7 +4,12 @@ from .views import (
     FinancialSummaryView,
     OrderStatusBreakdownView,
     OutstandingPaymentsView,
+    PaymentCollectionView,
     PaymentMethodBreakdownView,
+    PerformanceSummaryView,
+    RevenueByMenuItemView,
+    SalesTrendView,
+    TopSellingItemsView,
 )
 
 urlpatterns = [
@@ -27,5 +32,30 @@ urlpatterns = [
         "<int:restaurant_id>/reports/outstanding-payments/",
         OutstandingPaymentsView.as_view(),
         name="restaurant-report-outstanding-payments",
+    ),
+    path(
+        "<int:restaurant_id>/analytics/sales-trends/",
+        SalesTrendView.as_view(),
+        name="restaurant-analytics-sales-trends",
+    ),
+    path(
+        "<int:restaurant_id>/analytics/top-selling-items/",
+        TopSellingItemsView.as_view(),
+        name="restaurant-analytics-top-selling-items",
+    ),
+    path(
+        "<int:restaurant_id>/analytics/revenue-by-menu-item/",
+        RevenueByMenuItemView.as_view(),
+        name="restaurant-analytics-revenue-by-menu-item",
+    ),
+    path(
+        "<int:restaurant_id>/analytics/payment-collection/",
+        PaymentCollectionView.as_view(),
+        name="restaurant-analytics-payment-collection",
+    ),
+    path(
+        "<int:restaurant_id>/analytics/performance-summary/",
+        PerformanceSummaryView.as_view(),
+        name="restaurant-analytics-performance-summary",
     ),
 ]

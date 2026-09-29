@@ -12,6 +12,7 @@ All public endpoints are versioned below `/api/v1/`.
 | Orders and payments | `/restaurants/{restaurant_id}/orders/`, `/restaurants/{restaurant_id}/orders/{order_id}/payments/`, `/restaurants/{restaurant_id}/orders/{order_id}/payment-summary/` |
 | Inventory | `/inventory/` |
 | Reports | `/restaurants/{restaurant_id}/reports/financial-summary/`, `/payment-methods/`, `/order-statuses/`, `/outstanding-payments/` |
+| Advanced analytics | `/restaurants/{restaurant_id}/analytics/sales-trends/`, `/top-selling-items/`, `/revenue-by-menu-item/`, `/payment-collection/`, `/performance-summary/` |
 
 Register with `email`, `password`, and optional names. Obtain an access/refresh JWT pair with email and password; pass the access token as `Authorization: Bearer <access>`. Refresh tokens rotate and are blacklisted after use. Logout blacklists its submitted refresh token.
 
@@ -37,3 +38,11 @@ Operational reports are read-only and require JWT authentication plus OWNER or M
 - `GET /api/v1/restaurants/{restaurant_id}/reports/payment-methods/`
 - `GET /api/v1/restaurants/{restaurant_id}/reports/order-statuses/`
 - `GET /api/v1/restaurants/{restaurant_id}/reports/outstanding-payments/`
+
+Advanced analytics are read-only and follow the same OWNER/MANAGER authorization and restaurant isolation. Every endpoint requires `start_date` and `end_date` (`YYYY-MM-DD`), inclusive in the configured Django timezone; reversed ranges are rejected. `GET /restaurants/{restaurant_id}/analytics/sales-trends/` also requires `grouping=day|week|month`; periods with no orders are returned with zero metrics. Week periods start Monday and may begin before `start_date` to label the calendar week. To bound response size, daily ranges are limited to 366 buckets, weekly to 520, and monthly to 120. Trend financial values are calculated for non-cancelled orders created in each bucket; `paid_amount` and `outstanding_amount` are the current ledger balance for that order cohort, not payment events posted during that bucket.
+
+`GET /restaurants/{restaurant_id}/analytics/top-selling-items/` accepts an optional `limit` from 1 to 50 (default 10), ordered by quantity then sales. `GET /restaurants/{restaurant_id}/analytics/revenue-by-menu-item/` uses shared page-number pagination. Both aggregate non-cancelled order items by the stored historical item name and menu-item reference; sales use stored `line_total`, not current menu prices. A deleted menu item remains reportable with a null `menu_item_id` and its historical name.
+
+`GET /restaurants/{restaurant_id}/analytics/payment-collection/` reports completed payment events posted within the date range, including total amount, transaction count, average transaction amount, and the existing payment-method breakdown. `GET /restaurants/{restaurant_id}/analytics/performance-summary/` combines order-cohort metrics with payment-event metrics: `gross_sales`, order payment status counts, and `outstanding_amount` refer to non-cancelled orders created within the range (outstanding is current as of the report); `amount_collected` and `payment_transaction_count` refer to payments recorded within the range. Consequently those values need not reconcile when payment events occur outside the order cohort period. `average_order_value` is gross sales divided by the count of non-cancelled orders created in the range, rounded to two decimal places; an empty cohort returns `0.00`.
+
+The existing `/restaurants/{restaurant_id}/reports/order-statuses/` already provides the Phase 10 revenue-by-status breakdown: each existing order status includes `order_count` and `total_order_value` (gross order value). No duplicate endpoint or status enumeration was added.
