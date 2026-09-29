@@ -11,13 +11,13 @@ All public endpoints are versioned below `/api/v1/`.
 | Reservations | `/restaurants/{restaurant_id}/reservations/` |
 | Orders and payments | `/restaurants/{restaurant_id}/orders/`, `/restaurants/{restaurant_id}/orders/{order_id}/payments/`, `/restaurants/{restaurant_id}/orders/{order_id}/payment-summary/` |
 | Inventory | `/inventory/` |
-| Reports | `/reports/` |
+| Reports | `/restaurants/{restaurant_id}/reports/financial-summary/`, `/payment-methods/`, `/order-statuses/`, `/outstanding-payments/` |
 
 Register with `email`, `password`, and optional names. Obtain an access/refresh JWT pair with email and password; pass the access token as `Authorization: Bearer <access>`. Refresh tokens rotate and are blacklisted after use. Logout blacklists its submitted refresh token.
 
 `/auth/me/` returns only safe user profile fields. Password changes and completed password resets revoke outstanding refresh tokens. Password-reset requests always return the same response, whether or not the email exists; delivery currently uses Django's configured email backend through the notification abstraction.
 
-Inventory and reports remain placeholders. `/health/live` is process-only; `/health/ready` validates database connectivity.
+Inventory remains a placeholder. `/health/live` is process-only; `/health/ready` validates database connectivity.
 
 Restaurant management endpoints are JWT-protected and scoped to the authenticated owner: `GET, POST /restaurants/` and `GET, PUT, PATCH, DELETE /restaurants/{id}/`. Menu management follows the same ownership boundary with `/menu/categories/` and `/menu/items/`; optional query filters are `restaurant`, `category`, `active`, `available`, and `search` as applicable. `GET /restaurants/{id}/menu/` is public and returns only active restaurant categories and available items.
 
@@ -30,3 +30,10 @@ Reservations are JWT-protected under `/restaurants/{restaurant_id}/reservations/
 Orders are JWT-protected under `/restaurants/{restaurant_id}/orders/` and `/restaurants/{restaurant_id}/orders/{order_id}/`. Create an order with optional `table_id`, `reservation_id`, `notes`, and a non-empty `items` array containing `menu_item_id` and positive `quantity`. Restaurant, customer, prices, item snapshots, and totals are not client-controlled; guest orders have a null customer. Owners and managers can manage order status/notes and cancel. Staff can create and view orders and perform valid status transitions; staff cannot edit order notes or use the delete/cancel endpoint. Nested `/items/` supports adding an item; `/items/{item_id}/` supports quantity changes and removal. Item changes are allowed while pending or confirmed, and the order must retain at least one item. Filters include `status`, `table`, `reservation`, `customer`, `date_from`, and `date_to`; list results use shared page-number pagination. Totals use the stored historical item prices and equal the subtotal (no tax or charges are included). DELETE cancels without deleting the order. Status progression is pending → confirmed → preparing → ready → served → completed; cancellation is allowed through `ready`, and completed/cancelled orders are terminal.
 
 Payments are internal records only; no real gateway requests or credentials are involved. Authenticated restaurant staff may record payments, and authorized restaurant users may list records and view an order's payment summary. Payment creation requires an `idempotency_key` UUID and records only positive amounts up to the locked outstanding balance. Payment records are immutable and retained for audit. Payment summaries expose the order total, paid total, outstanding total, and derived `unpaid`/`partially_paid`/`paid` state. See [payment domain](../domain/payments.md) for the financial rules.
+
+Operational reports are read-only and require JWT authentication plus OWNER or MANAGER access to the specified restaurant; unauthorized or unknown restaurant IDs return 404. Each report requires `start_date` and `end_date` in `YYYY-MM-DD` format, inclusive in the configured Django timezone, with start on or before end. The financial summary and outstanding report select non-cancelled orders created within the range and derive paid/outstanding amounts from completed payment records as of request time. Payment-method totals/counts instead select completed payment events recorded within the range. Order-status breakdown includes every order status, including cancelled. Outstanding results use the shared page-number pagination (`page`, optional `page_size`) and stable newest-first ordering. Endpoints are:
+
+- `GET /api/v1/restaurants/{restaurant_id}/reports/financial-summary/`
+- `GET /api/v1/restaurants/{restaurant_id}/reports/payment-methods/`
+- `GET /api/v1/restaurants/{restaurant_id}/reports/order-statuses/`
+- `GET /api/v1/restaurants/{restaurant_id}/reports/outstanding-payments/`
