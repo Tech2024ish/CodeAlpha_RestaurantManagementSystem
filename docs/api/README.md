@@ -13,6 +13,7 @@ All public endpoints are versioned below `/api/v1/`.
 | Inventory | `/inventory/` |
 | Reports | `/restaurants/{restaurant_id}/reports/financial-summary/`, `/payment-methods/`, `/order-statuses/`, `/outstanding-payments/` |
 | Advanced analytics | `/restaurants/{restaurant_id}/analytics/sales-trends/`, `/top-selling-items/`, `/revenue-by-menu-item/`, `/payment-collection/`, `/performance-summary/` |
+| CSV exports | See the reporting and analytics export endpoints below. |
 
 Register with `email`, `password`, and optional names. Obtain an access/refresh JWT pair with email and password; pass the access token as `Authorization: Bearer <access>`. Refresh tokens rotate and are blacklisted after use. Logout blacklists its submitted refresh token.
 
@@ -46,3 +47,21 @@ Advanced analytics are read-only and follow the same OWNER/MANAGER authorization
 `GET /restaurants/{restaurant_id}/analytics/payment-collection/` reports completed payment events posted within the date range, including total amount, transaction count, average transaction amount, and the existing payment-method breakdown. `GET /restaurants/{restaurant_id}/analytics/performance-summary/` combines order-cohort metrics with payment-event metrics: `gross_sales`, order payment status counts, and `outstanding_amount` refer to non-cancelled orders created within the range (outstanding is current as of the report); `amount_collected` and `payment_transaction_count` refer to payments recorded within the range. Consequently those values need not reconcile when payment events occur outside the order cohort period. `average_order_value` is gross sales divided by the count of non-cancelled orders created in the range, rounded to two decimal places; an empty cohort returns `0.00`.
 
 The existing `/restaurants/{restaurant_id}/reports/order-statuses/` already provides the Phase 10 revenue-by-status breakdown: each existing order status includes `order_count` and `total_order_value` (gross order value). No duplicate endpoint or status enumeration was added.
+
+## CSV exports
+
+Every export is a `GET` requiring JWT authentication and OWNER or MANAGER access to the URL's restaurant; unknown and unauthorized restaurant IDs return 404. Exports return UTF-8 `text/csv; charset=utf-8` with `Content-Disposition: attachment` and a deterministic filename containing the restaurant ID, report name, and date range. CSV uses stable headers, RFC-compatible quoting, and CRLF record separators. Dates use the same inclusive configured-timezone semantics and validation as the corresponding JSON endpoint. Financial values are fixed-point decimal strings; no values are converted through float.
+
+| GET endpoint | Required/optional query parameters | CSV columns |
+| --- | --- | --- |
+| `/api/v1/restaurants/{restaurant_id}/reports/financial-summary/export/` | `start_date`, `end_date` | `metric,value` |
+| `/api/v1/restaurants/{restaurant_id}/reports/payment-methods/export/` | `start_date`, `end_date` | `payment_method,total_amount_paid,transaction_count` |
+| `/api/v1/restaurants/{restaurant_id}/reports/order-statuses/export/` | `start_date`, `end_date` | `status,order_count,total_order_value` |
+| `/api/v1/restaurants/{restaurant_id}/reports/outstanding-payments/export/` | `start_date`, `end_date` | `order_id,status,created_at,customer_id,table_id,order_total,paid_total,outstanding_total,payment_status` |
+| `/api/v1/restaurants/{restaurant_id}/analytics/sales-trends/export/` | `start_date`, `end_date`, `group_by` (day, week, or month) | `period,order_count,gross_sales,paid_amount,outstanding_amount` |
+| `/api/v1/restaurants/{restaurant_id}/analytics/top-selling-items/export/` | `start_date`, `end_date`; optional `limit` 1–50 (default 10) | `menu_item_id,item_name,quantity_sold,gross_sales,order_count` |
+| `/api/v1/restaurants/{restaurant_id}/analytics/revenue-by-menu-item/export/` | `start_date`, `end_date` | `menu_item_id,item_name,quantity_sold,gross_sales,order_count` |
+| `/api/v1/restaurants/{restaurant_id}/analytics/payment-collection/export/` | `start_date`, `end_date` | `record_type,payment_method,transaction_count,total_amount_collected,average_payment_amount` |
+| `/api/v1/restaurants/{restaurant_id}/analytics/performance-summary/export/` | `start_date`, `end_date` | `metric,value` |
+
+All endpoints require `start_date` and `end_date` in `YYYY-MM-DD`; `start_date` must not exceed `end_date`. Sales trend exports preserve JSON bucket limits: 366 daily, 520 weekly, and 120 monthly buckets. The export parameter is named `group_by`; the JSON endpoint retains its existing `grouping` parameter. Trend exports retain zero-data periods. Top-selling exports retain the JSON ranking and limit. Revenue-by-menu-item exports include the complete date-filtered result set rather than only one JSON page, while preserving its database aggregation, historical names/line totals, and ordering. Outstanding-payment exports preserve newest-first order. Payment-collection CSV has a `summary` row followed by one `payment_method` row per existing method; average payment amount appears only on the summary row. Summary-style exports represent each metric on a separate row. Empty querysets still produce a header row.
