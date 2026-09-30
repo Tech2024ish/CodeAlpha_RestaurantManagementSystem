@@ -9,6 +9,7 @@ from django.db.models import (
     DecimalField,
     ExpressionWrapper,
     F,
+    IntegerField,
     OuterRef,
     Q,
     QuerySet,
@@ -17,9 +18,9 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, TruncDay, TruncMonth, TruncWeek
 
-from domain.orders.models import Order
+from domain.orders.models import Order, OrderItem
 from domain.payments.models import Payment
 
 REPORT_MONEY: DecimalField = DecimalField(max_digits=28, decimal_places=2)
@@ -97,4 +98,47 @@ def order_status_breakdown_query(orders: QuerySet[Order]):
             total_order_value=Coalesce(Sum("total"), ZERO_AMOUNT, output_field=REPORT_MONEY),
         )
         .order_by("status")
+    )
+
+
+def sales_trend_query(*, orders: QuerySet[Order], grouping: str, current_timezone):
+    truncation = {
+        "day": TruncDay,
+        "week": TruncWeek,
+        "month": TruncMonth,
+    }[grouping]
+    return (
+        orders_with_payment_balances(orders)
+        .exclude(status=Order.Status.CANCELLED)
+        .annotate(period=truncation("created_at", tzinfo=current_timezone))
+        .values("period")
+        .annotate(
+            order_count=Count("pk"),
+            gross_sales=Coalesce(Sum("total"), ZERO_AMOUNT, output_field=REPORT_MONEY),
+            paid_amount=Coalesce(Sum("paid_total"), ZERO_AMOUNT, output_field=REPORT_MONEY),
+            outstanding_amount=Coalesce(
+                Sum("outstanding_total"), ZERO_AMOUNT, output_field=REPORT_MONEY
+            ),
+        )
+        .order_by("period")
+    )
+
+
+def menu_item_sales_query(order_items: QuerySet[OrderItem]):
+    return order_items.values("menu_item_id", "item_name").annotate(
+        quantity_sold=Coalesce(Sum("quantity"), Value(0), output_field=IntegerField()),
+        gross_sales=Coalesce(Sum("line_total"), ZERO_AMOUNT, output_field=REPORT_MONEY),
+        order_count=Count("order_id", distinct=True),
+    )
+
+
+def payment_collection_query(*, restaurant_id: int, start, end_exclusive) -> dict:
+    return Payment.objects.filter(
+        restaurant_id=restaurant_id,
+        status=Payment.Status.COMPLETED,
+        created_at__gte=start,
+        created_at__lt=end_exclusive,
+    ).aggregate(
+        total_amount_collected=Coalesce(Sum("amount"), ZERO_AMOUNT, output_field=REPORT_MONEY),
+        payment_count=Count("pk"),
     )
