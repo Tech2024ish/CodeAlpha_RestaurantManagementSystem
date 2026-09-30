@@ -57,25 +57,37 @@ class SalesTrendParametersSerializer(ReportDateRangeSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
-        bucket_limits = {"day": 366, "week": 520, "month": 120}
-        bucket_count = (attrs["end_date"] - attrs["start_date"]).days + 1
-        grouping = attrs["grouping"]
-        if grouping == "week":
-            first_week = attrs["start_date"].weekday()
-            last_week = attrs["end_date"].weekday()
-            bucket_count = (
-                (attrs["end_date"] - timedelta(days=last_week))
-                - (attrs["start_date"] - timedelta(days=first_week))
-            ).days // 7 + 1
-        elif grouping == "month":
-            first = attrs["start_date"]
-            last = attrs["end_date"]
-            bucket_count = (last.year - first.year) * 12 + last.month - first.month + 1
-        if bucket_count > bucket_limits[grouping]:
-            raise serializers.ValidationError(
-                {"end_date": f"The selected range exceeds the maximum for {grouping} grouping."}
-            )
-        return attrs
+        return validate_trend_bucket_limit(attrs, grouping_key="grouping")
+
+
+class SalesTrendExportParametersSerializer(ReportDateRangeSerializer):
+    group_by = serializers.ChoiceField(choices=("day", "week", "month"))
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        return validate_trend_bucket_limit(attrs, grouping_key="group_by")
+
+
+def validate_trend_bucket_limit(attrs, *, grouping_key):
+    bucket_limits = {"day": 366, "week": 520, "month": 120}
+    bucket_count = (attrs["end_date"] - attrs["start_date"]).days + 1
+    grouping = attrs[grouping_key]
+    if grouping == "week":
+        first_week = attrs["start_date"].weekday()
+        last_week = attrs["end_date"].weekday()
+        bucket_count = (
+            (attrs["end_date"] - timedelta(days=last_week))
+            - (attrs["start_date"] - timedelta(days=first_week))
+        ).days // 7 + 1
+    elif grouping == "month":
+        first = attrs["start_date"]
+        last = attrs["end_date"]
+        bucket_count = (last.year - first.year) * 12 + last.month - first.month + 1
+    if bucket_count > bucket_limits[grouping]:
+        raise serializers.ValidationError(
+            {"end_date": f"The selected range exceeds the maximum for {grouping} grouping."}
+        )
+    return attrs
 
 
 class TopSellingParametersSerializer(ReportDateRangeSerializer):

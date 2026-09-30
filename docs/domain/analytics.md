@@ -54,3 +54,22 @@ All new analytics reuse Phase 9's date parser, inclusive configured-timezone bou
 OWNER/MANAGER report access policy. Monetary aggregation remains in PostgreSQL/Django ORM
 Decimal expressions; no reporting tables, floating-point money, or schema migrations are
 introduced.
+
+## CSV exports
+
+CSV export endpoints are an HTTP representation of the established Phase 9/10 services,
+not a parallel reporting implementation. Each request resolves the same authorized
+restaurant and validates the same inclusive date range (sales trends use the existing
+bucket limits and accept `group_by` at the export URL while the JSON URL retains `grouping`).
+Financial summaries, method/status breakdowns, item rankings, collection summaries, and
+performance summaries are serialized from their existing service results. Outstanding
+orders and revenue-by-item use the same ordered/aggregated querysets and iterate them in
+chunks while the CSV response streams.
+
+CSV column ordering is explicit per report. Python's standard-library `csv.writer` handles
+quoting and embedded commas, quotes, and newlines; output is UTF-8 with CRLF rows and a
+download filename. Existing Decimal serializer formatting is retained, so amounts remain
+fixed-point strings. Empty list reports still emit headers; sales trends retain their
+zero-filled calendar buckets. Revenue-by-item downloads the full date-filtered aggregation
+rather than one JSON page, with the same sort order. No model, migration, or external CSV
+dependency is introduced.

@@ -1,14 +1,23 @@
 from django.urls import path
 
 from .views import (
+    FinancialSummaryExportView,
     FinancialSummaryView,
     OrderStatusBreakdownView,
+    OrderStatusesExportView,
+    OutstandingPaymentsExportView,
     OutstandingPaymentsView,
+    PaymentCollectionExportView,
     PaymentCollectionView,
     PaymentMethodBreakdownView,
+    PaymentMethodsExportView,
+    PerformanceSummaryExportView,
     PerformanceSummaryView,
+    RevenueByMenuItemExportView,
     RevenueByMenuItemView,
+    SalesTrendsExportView,
     SalesTrendView,
+    TopSellingItemsExportView,
     TopSellingItemsView,
 )
 
@@ -19,9 +28,19 @@ urlpatterns = [
         name="restaurant-report-financial-summary",
     ),
     path(
+        "<int:restaurant_id>/reports/financial-summary/export/",
+        FinancialSummaryExportView.as_view(),
+        name="restaurant-report-financial-summary-export",
+    ),
+    path(
         "<int:restaurant_id>/reports/payment-methods/",
         PaymentMethodBreakdownView.as_view(),
         name="restaurant-report-payment-methods",
+    ),
+    path(
+        "<int:restaurant_id>/reports/payment-methods/export/",
+        PaymentMethodsExportView.as_view(),
+        name="restaurant-report-payment-methods-export",
     ),
     path(
         "<int:restaurant_id>/reports/order-statuses/",
@@ -29,9 +48,19 @@ urlpatterns = [
         name="restaurant-report-order-statuses",
     ),
     path(
+        "<int:restaurant_id>/reports/order-statuses/export/",
+        OrderStatusesExportView.as_view(),
+        name="restaurant-report-order-statuses-export",
+    ),
+    path(
         "<int:restaurant_id>/reports/outstanding-payments/",
         OutstandingPaymentsView.as_view(),
         name="restaurant-report-outstanding-payments",
+    ),
+    path(
+        "<int:restaurant_id>/reports/outstanding-payments/export/",
+        OutstandingPaymentsExportView.as_view(),
+        name="restaurant-report-outstanding-payments-export",
     ),
     path(
         "<int:restaurant_id>/analytics/sales-trends/",
@@ -39,9 +68,19 @@ urlpatterns = [
         name="restaurant-analytics-sales-trends",
     ),
     path(
+        "<int:restaurant_id>/analytics/sales-trends/export/",
+        SalesTrendsExportView.as_view(),
+        name="restaurant-analytics-sales-trends-export",
+    ),
+    path(
         "<int:restaurant_id>/analytics/top-selling-items/",
         TopSellingItemsView.as_view(),
         name="restaurant-analytics-top-selling-items",
+    ),
+    path(
+        "<int:restaurant_id>/analytics/top-selling-items/export/",
+        TopSellingItemsExportView.as_view(),
+        name="restaurant-analytics-top-selling-items-export",
     ),
     path(
         "<int:restaurant_id>/analytics/revenue-by-menu-item/",
@@ -49,13 +88,28 @@ urlpatterns = [
         name="restaurant-analytics-revenue-by-menu-item",
     ),
     path(
+        "<int:restaurant_id>/analytics/revenue-by-menu-item/export/",
+        RevenueByMenuItemExportView.as_view(),
+        name="restaurant-analytics-revenue-by-menu-item-export",
+    ),
+    path(
         "<int:restaurant_id>/analytics/payment-collection/",
         PaymentCollectionView.as_view(),
         name="restaurant-analytics-payment-collection",
     ),
     path(
+        "<int:restaurant_id>/analytics/payment-collection/export/",
+        PaymentCollectionExportView.as_view(),
+        name="restaurant-analytics-payment-collection-export",
+    ),
+    path(
         "<int:restaurant_id>/analytics/performance-summary/",
         PerformanceSummaryView.as_view(),
         name="restaurant-analytics-performance-summary",
+    ),
+    path(
+        "<int:restaurant_id>/analytics/performance-summary/export/",
+        PerformanceSummaryExportView.as_view(),
+        name="restaurant-analytics-performance-summary-export",
     ),
 ]
