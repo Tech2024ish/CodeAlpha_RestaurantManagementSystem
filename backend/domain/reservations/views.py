@@ -51,7 +51,10 @@ class RestaurantReservationsView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         reservation = create_reservation(
-            restaurant=restaurant, customer=request.user, **serializer.validated_data
+            restaurant=restaurant,
+            customer=request.user,
+            actor=request.user,
+            **serializer.validated_data,
         )
         return Response(ReservationSerializer(reservation).data, status=status.HTTP_201_CREATED)
 
@@ -87,11 +90,14 @@ class RestaurantReservationDetailView(RestaurantReservationsView):
         )
         serializer.is_valid(raise_exception=True)
         updated = update_reservation(
-            restaurant=restaurant, reservation_id=reservation_id, data=serializer.validated_data
+            restaurant=restaurant,
+            reservation_id=reservation_id,
+            data=serializer.validated_data,
+            actor=request.user,
         )
         return Response(ReservationSerializer(updated).data)
 
     def delete(self, request, restaurant_id, reservation_id):
         restaurant = self._restaurant(request, restaurant_id, access="manage")
-        cancel_reservation(restaurant=restaurant, reservation_id=reservation_id)
+        cancel_reservation(restaurant=restaurant, reservation_id=reservation_id, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)

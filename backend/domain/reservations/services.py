@@ -4,6 +4,8 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
+from domain.audit.models import AuditEvent
+from domain.audit.services import record_audit_event
 from domain.restaurants.models import Restaurant, RestaurantTable
 
 from .exceptions import ReservationConflict
@@ -54,7 +56,7 @@ def _assert_no_conflict(*, table, reservation_date, start_time, end_time, exclud
 
 
 @transaction.atomic
-def create_reservation(*, restaurant: Restaurant, customer, **data):
+def create_reservation(*, restaurant: Restaurant, customer, actor, **data):
     table_id = data.pop("table_id")
     table = (
         RestaurantTable.objects.select_for_update()
@@ -76,11 +78,29 @@ def create_reservation(*, restaurant: Restaurant, customer, **data):
         start_time=data["start_time"],
         end_time=data["end_time"],
     )
-    return Reservation.objects.create(restaurant=restaurant, table=table, customer=customer, **data)
+    reservation = Reservation.objects.create(
+        restaurant=restaurant, table=table, customer=customer, **data
+    )
+    record_audit_event(
+        actor=actor,
+        restaurant=restaurant,
+        action=AuditEvent.Action.RESERVATION_CREATED,
+        resource_type=AuditEvent.ResourceType.RESERVATION,
+        resource_id=reservation.pk,
+        metadata={
+            "table_id": table.pk,
+            "reservation_date": reservation.reservation_date.isoformat(),
+            "start_time": reservation.start_time.isoformat(),
+            "end_time": reservation.end_time.isoformat(),
+            "party_size": reservation.party_size,
+            "status": reservation.status,
+        },
+    )
+    return reservation
 
 
 @transaction.atomic
-def update_reservation(*, restaurant: Restaurant, reservation_id: int, data: dict):
+def update_reservation(*, restaurant: Restaurant, reservation_id: int, data: dict, actor):
     reservation = (
         Reservation.objects.select_for_update()
         .filter(pk=reservation_id, restaurant=restaurant)
@@ -129,6 +149,14 @@ def update_reservation(*, restaurant: Restaurant, reservation_id: int, data: dic
             exclude_id=reservation.pk,
         )
 
+    before = {
+        "table_id": current_table_id,
+        "reservation_date": reservation.reservation_date.isoformat(),
+        "start_time": reservation.start_time.isoformat(),
+        "end_time": reservation.end_time.isoformat(),
+        "party_size": reservation.party_size,
+        "status": reservation.status,
+    }
     fields = []
     for field, value in data.items():
         if field == "table_id":
@@ -138,12 +166,35 @@ def update_reservation(*, restaurant: Restaurant, reservation_id: int, data: dic
             setattr(reservation, field, value)
             fields.append(field)
     reservation.save(update_fields=[*fields, "updated_at"])
+    after = {
+        "table_id": table.pk,
+        "reservation_date": reservation.reservation_date.isoformat(),
+        "start_time": reservation.start_time.isoformat(),
+        "end_time": reservation.end_time.isoformat(),
+        "party_size": reservation.party_size,
+        "status": reservation.status,
+    }
+    if before != after:
+        cancelled = reservation.status == Reservation.Status.CANCELLED
+        record_audit_event(
+            actor=actor,
+            restaurant=restaurant,
+            action=(
+                AuditEvent.Action.RESERVATION_CANCELLED
+                if cancelled
+                else AuditEvent.Action.RESERVATION_UPDATED
+            ),
+            resource_type=AuditEvent.ResourceType.RESERVATION,
+            resource_id=reservation.pk,
+            metadata={"before": before, "after": after},
+        )
     return reservation
 
 
-def cancel_reservation(*, restaurant: Restaurant, reservation_id: int):
+def cancel_reservation(*, restaurant: Restaurant, reservation_id: int, actor):
     return update_reservation(
         restaurant=restaurant,
         reservation_id=reservation_id,
         data={"status": Reservation.Status.CANCELLED},
+        actor=actor,
     )

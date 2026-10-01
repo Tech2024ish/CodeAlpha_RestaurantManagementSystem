@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from domain.audit.models import AuditEvent
 from domain.identity.models import User
 
 
@@ -64,6 +65,10 @@ class IdentityAPITests(TestCase):
         self.assertEqual(me.json()["email"], "person@example.com")
         self.assertNotIn("password", me.json())
         self.assertNotIn("token", me.json())
+        login_event = AuditEvent.objects.get(action=AuditEvent.Action.LOGIN)
+        self.assertIsNone(login_event.restaurant_id)
+        self.assertEqual(login_event.actor.email, "person@example.com")
+        self.assertEqual(login_event.metadata, {})
 
     def test_invalid_and_inactive_users_cannot_login(self):
         user = self.create_user()
@@ -71,6 +76,7 @@ class IdentityAPITests(TestCase):
         user.is_active = False
         user.save()
         self.assertEqual(self.tokens()[0].status_code, 401)
+        self.assertFalse(AuditEvent.objects.exists())
 
     def test_me_requires_authentication(self):
         self.assertEqual(self.client.get(reverse("me")).status_code, 401)
@@ -86,6 +92,7 @@ class IdentityAPITests(TestCase):
             self.client.post(reverse("token-refresh"), {"refresh": tokens["refresh"]}).status_code,
             401,
         )
+        self.assertEqual(AuditEvent.objects.filter(action=AuditEvent.Action.LOGOUT).count(), 1)
 
     def test_change_password_revokes_tokens(self):
         self.create_user()
@@ -96,6 +103,10 @@ class IdentityAPITests(TestCase):
             **self.auth(tokens["access"]),
         )
         self.assertEqual(response.status_code, 204)
+        changed_event = AuditEvent.objects.get(action=AuditEvent.Action.PASSWORD_CHANGED)
+        self.assertIsNone(changed_event.restaurant_id)
+        self.assertEqual(changed_event.actor.email, "person@example.com")
+        self.assertEqual(changed_event.metadata, {})
         self.assertEqual(
             self.client.post(reverse("token-refresh"), {"refresh": tokens["refresh"]}).status_code,
             401,
@@ -139,6 +150,9 @@ class IdentityAPITests(TestCase):
         )
         self.assertEqual(response.status_code, 204)
         self.assertEqual(self.tokens(password="Reset-password-456")[0].status_code, 200)
+        reset_event = AuditEvent.objects.get(action=AuditEvent.Action.PASSWORD_RESET)
+        self.assertIsNone(reset_event.restaurant_id)
+        self.assertEqual(reset_event.metadata, {})
 
     def test_password_reset_rejects_invalid_token(self):
         self.create_user()

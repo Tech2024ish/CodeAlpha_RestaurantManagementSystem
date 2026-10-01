@@ -4,6 +4,8 @@ from django.apps import apps
 from django.db import transaction
 from rest_framework.exceptions import NotFound, ValidationError
 
+from domain.audit.models import AuditEvent
+from domain.audit.services import record_audit_event
 from domain.menu.models import MenuItem
 from domain.reservations.models import Reservation
 from domain.restaurants.models import Restaurant, RestaurantTable
@@ -46,7 +48,14 @@ def _recalculate_totals(order: Order) -> Order:
 
 @transaction.atomic
 def create_order(
-    *, restaurant: Restaurant, customer=None, table_id=None, reservation_id=None, notes="", items
+    *,
+    restaurant: Restaurant,
+    actor,
+    customer=None,
+    table_id=None,
+    reservation_id=None,
+    notes="",
+    items,
 ) -> Order:
     if not items:
         raise ValidationError({"items": "An order must contain at least one item."})
@@ -106,7 +115,22 @@ def create_order(
                 {"items": "Each item must be available in this restaurant's active menu."}
             )
         _create_item(order=order, menu_item=menu_item, quantity=requested_item["quantity"])
-    return _recalculate_totals(order)
+    order = _recalculate_totals(order)
+    record_audit_event(
+        actor=actor,
+        restaurant=restaurant,
+        action=AuditEvent.Action.ORDER_CREATED,
+        resource_type=AuditEvent.ResourceType.ORDER,
+        resource_id=order.pk,
+        metadata={
+            "status": order.status,
+            "total": str(order.total),
+            "table_id": table.pk if table is not None else None,
+            "reservation_id": reservation.pk if reservation is not None else None,
+            "item_count": len(items),
+        },
+    )
+    return order
 
 
 def _create_item(*, order: Order, menu_item: MenuItem, quantity: int) -> OrderItem:
@@ -124,12 +148,13 @@ def _create_item(*, order: Order, menu_item: MenuItem, quantity: int) -> OrderIt
 
 
 @transaction.atomic
-def update_order(*, restaurant: Restaurant, order_id: int, data: dict) -> Order:
+def update_order(*, restaurant: Restaurant, order_id: int, data: dict, actor) -> Order:
     order = _locked_order(restaurant=restaurant, order_id=order_id)
     if order.status in (Order.Status.CANCELLED, Order.Status.COMPLETED):
         raise ValidationError("Terminal orders cannot be modified.")
     fields = []
     target_status = data.get("status")
+    previous_status = order.status
     if target_status is not None:
         if target_status == Order.Status.CANCELLED and _has_recorded_payments(order):
             raise ValidationError("Orders with recorded payments cannot be cancelled.")
@@ -144,18 +169,37 @@ def update_order(*, restaurant: Restaurant, order_id: int, data: dict) -> Order:
         fields.append("notes")
     if fields:
         order.save(update_fields=[*fields, "updated_at"])
+    if order.status != previous_status:
+        cancelled = order.status == Order.Status.CANCELLED
+        record_audit_event(
+            actor=actor,
+            restaurant=restaurant,
+            action=(
+                AuditEvent.Action.ORDER_CANCELLED
+                if cancelled
+                else AuditEvent.Action.ORDER_STATUS_CHANGED
+            ),
+            resource_type=AuditEvent.ResourceType.ORDER,
+            resource_id=order.pk,
+            metadata={"from_status": previous_status, "to_status": order.status},
+        )
     return order
 
 
-def cancel_order(*, restaurant: Restaurant, order_id: int) -> Order:
+def cancel_order(*, restaurant: Restaurant, order_id: int, actor) -> Order:
     return update_order(
-        restaurant=restaurant, order_id=order_id, data={"status": Order.Status.CANCELLED}
+        restaurant=restaurant,
+        order_id=order_id,
+        data={"status": Order.Status.CANCELLED},
+        actor=actor,
     )
 
 
-def transition_order(*, restaurant: Restaurant, order_id: int, target_status: str) -> Order:
+def transition_order(*, restaurant: Restaurant, order_id: int, target_status: str, actor) -> Order:
     """Apply one validated lifecycle transition while holding the order row lock."""
-    return update_order(restaurant=restaurant, order_id=order_id, data={"status": target_status})
+    return update_order(
+        restaurant=restaurant, order_id=order_id, data={"status": target_status}, actor=actor
+    )
 
 
 @transaction.atomic

@@ -15,7 +15,10 @@ class InventoryServiceTests(TestCase):
         self.user = User.objects.create_user("owner@example.com", "Strong-password-123")
         self.restaurant = Restaurant.objects.create(owner=self.user, name="Cafe")
         self.item = create_item(
-            restaurant=self.restaurant, name="Oil", unit=InventoryItem.Unit.LITER
+            restaurant=self.restaurant,
+            actor=self.user,
+            name="Oil",
+            unit=InventoryItem.Unit.LITER,
         )
 
     def movement(self, movement_type, quantity_delta):

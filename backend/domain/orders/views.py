@@ -82,7 +82,7 @@ class RestaurantOrdersView(APIView):
         restaurant = self._restaurant(request, restaurant_id, access="create")
         serializer = OrderCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        order = create_order(restaurant=restaurant, **serializer.validated_data)
+        order = create_order(restaurant=restaurant, actor=request.user, **serializer.validated_data)
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
     @staticmethod
@@ -118,13 +118,16 @@ class RestaurantOrderDetailView(RestaurantOrdersView):
         ):
             raise PermissionDenied("Staff may update order status, but not order notes.")
         order = update_order(
-            restaurant=restaurant, order_id=order_id, data=serializer.validated_data
+            restaurant=restaurant,
+            order_id=order_id,
+            data=serializer.validated_data,
+            actor=request.user,
         )
         return Response(OrderSerializer(order).data)
 
     def delete(self, request, restaurant_id, order_id):
         restaurant = self._restaurant(request, restaurant_id, access="manage")
-        cancel_order(restaurant=restaurant, order_id=order_id)
+        cancel_order(restaurant=restaurant, order_id=order_id, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -172,7 +175,10 @@ class RestaurantOrderTransitionView(RestaurantOrdersView):
         if target_status is None:
             raise NotFound()
         order = transition_order(
-            restaurant=restaurant, order_id=order_id, target_status=target_status
+            restaurant=restaurant,
+            order_id=order_id,
+            target_status=target_status,
+            actor=request.user,
         )
         return Response(OrderSerializer(order).data)
 

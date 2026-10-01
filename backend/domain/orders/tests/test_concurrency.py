@@ -23,6 +23,7 @@ class OrderConcurrencyTests(TransactionTestCase):
         self.item = MenuItem.objects.create(category=category, name="Soup", price=Decimal("8.25"))
         self.order = create_order(
             restaurant=self.restaurant,
+            actor=self.owner,
             items=[{"menu_item_id": self.item.pk, "quantity": 1}],
         )
 

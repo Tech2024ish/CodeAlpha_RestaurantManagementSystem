@@ -19,7 +19,9 @@ class InventoryMovementConcurrencyTests(TransactionTestCase):
     def setUp(self):
         self.user = User.objects.create_user("owner@example.com", "Strong-password-123")
         self.restaurant = Restaurant.objects.create(owner=self.user, name="Cafe")
-        self.item = create_item(restaurant=self.restaurant, name="Flour", unit="kg")
+        self.item = create_item(
+            restaurant=self.restaurant, actor=self.user, name="Flour", unit="kg"
+        )
         create_movement(
             restaurant=self.restaurant,
             item_id=self.item.pk,

@@ -1,10 +1,14 @@
 # mypy: ignore-errors
 
 from django.contrib.auth import password_validation
+from django.db import transaction
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
+from domain.audit.models import AuditEvent
+from domain.audit.services import record_audit_event
 
 from .models import User
 
@@ -40,6 +44,17 @@ class RegistrationSerializer(serializers.Serializer):
 
 class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
     username_field = "email"
+
+    @transaction.atomic
+    def validate(self, attrs):
+        result = super().validate(attrs)
+        record_audit_event(
+            actor=self.user,
+            action=AuditEvent.Action.LOGIN,
+            resource_type=AuditEvent.ResourceType.USER,
+            resource_id=self.user.pk,
+        )
+        return result
 
 
 class LogoutSerializer(serializers.Serializer):

@@ -39,6 +39,7 @@ class OrderServiceTests(TestCase):
     def create_order(self, **overrides):
         data = {
             "restaurant": self.restaurant,
+            "actor": self.owner,
             "items": [{"menu_item_id": self.item_a.id, "quantity": 2}],
         }
         data.update(overrides)
@@ -169,7 +170,10 @@ class OrderServiceTests(TestCase):
     def test_valid_and_invalid_status_transitions_and_terminal_protection(self):
         order = self.create_order()
         order = update_order(
-            restaurant=self.restaurant, order_id=order.id, data={"status": Order.Status.CONFIRMED}
+            restaurant=self.restaurant,
+            order_id=order.id,
+            data={"status": Order.Status.CONFIRMED},
+            actor=self.owner,
         )
         self.assertEqual(order.status, Order.Status.CONFIRMED)
         with self.assertRaises(ValidationError):
@@ -177,11 +181,13 @@ class OrderServiceTests(TestCase):
                 restaurant=self.restaurant,
                 order_id=order.id,
                 data={"status": Order.Status.READY},
+                actor=self.owner,
             )
-        cancel_order(restaurant=self.restaurant, order_id=order.id)
+        cancel_order(restaurant=self.restaurant, order_id=order.id, actor=self.owner)
         with self.assertRaises(ValidationError):
             update_order(
                 restaurant=self.restaurant,
                 order_id=order.id,
                 data={"status": Order.Status.PENDING},
+                actor=self.owner,
             )

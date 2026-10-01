@@ -83,7 +83,9 @@ class RestaurantMembersView(APIView):
             data=request.data, context={"restaurant": restaurant}
         )
         serializer.is_valid(raise_exception=True)
-        membership = add_member(restaurant=restaurant, **serializer.validated_data)
+        membership = add_member(
+            restaurant=restaurant, actor=request.user, **serializer.validated_data
+        )
         return Response(
             RestaurantMembershipSerializer(membership).data, status=status.HTTP_201_CREATED
         )
@@ -111,12 +113,16 @@ class RestaurantMemberDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         return Response(
             RestaurantMembershipSerializer(
-                change_member_role(membership=membership, **serializer.validated_data)
+                change_member_role(
+                    membership=membership, actor=request.user, **serializer.validated_data
+                )
             ).data
         )
 
     def delete(self, request, restaurant_id, member_id):
-        remove_member(membership=self._owner_membership(request, restaurant_id, member_id))
+        remove_member(
+            membership=self._owner_membership(request, restaurant_id, member_id), actor=request.user
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @staticmethod
