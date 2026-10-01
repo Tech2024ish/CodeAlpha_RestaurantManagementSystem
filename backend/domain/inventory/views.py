@@ -39,7 +39,7 @@ class RestaurantInventoryItemsView(APIView):
         restaurant = self._restaurant(request, restaurant_id, write=True)
         serializer = InventoryItemSerializer(data=request.data, context={"restaurant": restaurant})
         serializer.is_valid(raise_exception=True)
-        item = create_item(restaurant=restaurant, **serializer.validated_data)
+        item = create_item(restaurant=restaurant, actor=request.user, **serializer.validated_data)
         item = item_for_restaurant(restaurant=restaurant, item_id=item.pk)
         return Response(InventoryItemSerializer(item).data, status=status.HTTP_201_CREATED)
 
@@ -73,7 +73,7 @@ class RestaurantInventoryItemDetailView(RestaurantInventoryItemsView):
             context={"restaurant": restaurant},
         )
         serializer.is_valid(raise_exception=True)
-        item = update_item(item=item, **serializer.validated_data)
+        item = update_item(item=item, actor=request.user, **serializer.validated_data)
         item = item_for_restaurant(restaurant=restaurant, item_id=item.pk)
         return Response(InventoryItemSerializer(item).data)
 

@@ -30,7 +30,7 @@ class ReservationServiceTests(TestCase):
 
     def test_create_sets_restaurant_table_customer_and_pending_status(self):
         reservation = create_reservation(
-            restaurant=self.restaurant, customer=self.owner, **self.data()
+            restaurant=self.restaurant, customer=self.owner, actor=self.owner, **self.data()
         )
         self.assertEqual(reservation.restaurant, self.restaurant)
         self.assertEqual(reservation.table, self.table)
@@ -40,9 +40,14 @@ class ReservationServiceTests(TestCase):
     def test_service_rechecks_capacity_and_table_state(self):
         with self.assertRaises(ValidationError):
             create_reservation(
-                restaurant=self.restaurant, customer=self.owner, **self.data(party_size=5)
+                restaurant=self.restaurant,
+                customer=self.owner,
+                actor=self.owner,
+                **self.data(party_size=5),
             )
         self.table.status = RestaurantTable.Status.INACTIVE
         self.table.save(update_fields=["status"])
         with self.assertRaises(ValidationError):
-            create_reservation(restaurant=self.restaurant, customer=self.owner, **self.data())
+            create_reservation(
+                restaurant=self.restaurant, customer=self.owner, actor=self.owner, **self.data()
+            )

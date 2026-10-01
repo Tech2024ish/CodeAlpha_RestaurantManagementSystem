@@ -64,7 +64,7 @@ class AdvancedAnalyticsAPITests(TestCase):
         self.authenticate(self.owner)
 
     def make_order(self, created_at, items, status):
-        order = create_order(restaurant=self.restaurant, items=items)
+        order = create_order(restaurant=self.restaurant, actor=self.owner, items=items)
         Order.objects.filter(pk=order.pk).update(
             created_at=datetime.fromisoformat(created_at).astimezone(dt_timezone.utc),
             status=status,

@@ -6,6 +6,9 @@ from infrastructure.authentication.tokens import revoke_user_refresh_tokens
 from infrastructure.notifications.email import send_notification
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from domain.audit.models import AuditEvent
+from domain.audit.services import record_audit_event
+
 from .exceptions import InvalidCredentialsError, InvalidResetTokenError
 from .models import User
 
@@ -17,8 +20,15 @@ def register_user(*, email, password, first_name="", last_name=""):
     )
 
 
-def logout(*, refresh_token):
+@transaction.atomic
+def logout(*, refresh_token, actor):
     RefreshToken(refresh_token).blacklist()
+    record_audit_event(
+        actor=actor,
+        action=AuditEvent.Action.LOGOUT,
+        resource_type=AuditEvent.ResourceType.USER,
+        resource_id=actor.pk,
+    )
 
 
 @transaction.atomic
@@ -28,6 +38,12 @@ def change_password(*, user, current_password, new_password):
     user.set_password(new_password)
     user.save(update_fields=["password", "updated_at"])
     revoke_user_refresh_tokens(user)
+    record_audit_event(
+        actor=user,
+        action=AuditEvent.Action.PASSWORD_CHANGED,
+        resource_type=AuditEvent.ResourceType.USER,
+        resource_id=user.pk,
+    )
 
 
 def request_password_reset(*, email):
@@ -52,3 +68,9 @@ def confirm_password_reset(*, user, token, new_password):
     user.set_password(new_password)
     user.save(update_fields=["password", "updated_at"])
     revoke_user_refresh_tokens(user)
+    record_audit_event(
+        actor=user,
+        action=AuditEvent.Action.PASSWORD_RESET,
+        resource_type=AuditEvent.ResourceType.USER,
+        resource_id=user.pk,
+    )

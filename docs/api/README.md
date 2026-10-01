@@ -14,6 +14,7 @@ All public endpoints are versioned below `/api/v1/`.
 | Reports | `/restaurants/{restaurant_id}/reports/financial-summary/`, `/payment-methods/`, `/order-statuses/`, `/outstanding-payments/` |
 | Advanced analytics | `/restaurants/{restaurant_id}/analytics/sales-trends/`, `/top-selling-items/`, `/revenue-by-menu-item/`, `/payment-collection/`, `/performance-summary/` |
 | CSV exports | See the reporting and analytics export endpoints below. |
+| Audit trail | `/restaurants/{restaurant_id}/audit-events/` |
 
 Register with `email`, `password`, and optional names. Obtain an access/refresh JWT pair with email and password; pass the access token as `Authorization: Bearer <access>`. Refresh tokens rotate and are blacklisted after use. Logout blacklists its submitted refresh token.
 
@@ -68,6 +69,19 @@ unique within a restaurant. Items with history are archived via `is_active=false
 their units cannot be changed once movements exist. Inventory is manually recorded
 and is not automatically consumed by orders. The unscoped `GET /api/v1/inventory/`
 route remains a 501 placeholder to avoid introducing an unscoped inventory API.
+
+The audit trail is read-only and available at `GET /api/v1/restaurants/{restaurant_id}/audit-events/`.
+It requires JWT authentication and OWNER or MANAGER access to the restaurant; STAFF and users
+outside the restaurant receive the existing hidden-resource 404 behavior. Results are paginated,
+newest first with a deterministic event-ID tie-breaker. Optional filters are `action`,
+`resource_type`, `resource_id`, `actor` (user ID), `date_from`, and `date_to` (`YYYY-MM-DD`,
+inclusive in the configured Django timezone). Events expose actor identity, action, resource type
+and ID, timestamp, and safe structured metadata. There are no write endpoints for audit events.
+Authentication security events are global and are intentionally not exposed through this
+restaurant-scoped API. `action` accepts the controlled action identifiers documented in
+[the audit domain](../domain/audit.md); `resource_type` accepts `restaurant_membership`,
+`reservation`, `order`, `payment`, `inventory_item`, or `inventory_movement` for these scoped
+events.
 
 ## CSV exports
 

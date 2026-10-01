@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "domain.payments",
     "domain.inventory",
     "domain.analytics",
+    "domain.audit",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

@@ -26,7 +26,9 @@ class PaymentConcurrencyTests(TransactionTestCase):
         category = MenuCategory.objects.create(restaurant=self.restaurant, name="Mains")
         item = MenuItem.objects.create(category=category, name="Soup", price=Decimal("10.00"))
         self.order = create_order(
-            restaurant=self.restaurant, items=[{"menu_item_id": item.pk, "quantity": 1}]
+            restaurant=self.restaurant,
+            actor=self.owner,
+            items=[{"menu_item_id": item.pk, "quantity": 1}],
         )
 
     @skipUnless(

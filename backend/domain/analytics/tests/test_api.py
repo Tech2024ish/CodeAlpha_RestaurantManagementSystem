@@ -51,6 +51,7 @@ class RestaurantReportsAPITests(TestCase):
         self.cancelled.save(update_fields=["status"])
         self.other_order = create_order(
             restaurant=self.other_restaurant,
+            actor=self.outsider,
             items=[{"menu_item_id": other_item.pk, "quantity": 1}],
         )
         self.set_order_date(self.unpaid, "2026-04-01T00:00:00+00:00")
@@ -65,6 +66,7 @@ class RestaurantReportsAPITests(TestCase):
     def make_order(self):
         return create_order(
             restaurant=self.restaurant,
+            actor=self.owner,
             items=[{"menu_item_id": self.item.pk, "quantity": 1}],
         )
 

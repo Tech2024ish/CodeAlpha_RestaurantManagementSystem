@@ -58,7 +58,7 @@ class LogoutView(APIView):
                     {"detail": "Invalid or expired refresh token."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            logout(refresh_token=refresh)
+            logout(refresh_token=refresh, actor=request.user)
         except TokenError:
             return Response(
                 {"detail": "Invalid or expired refresh token."}, status=status.HTTP_400_BAD_REQUEST

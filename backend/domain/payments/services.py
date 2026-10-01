@@ -4,6 +4,8 @@ from uuid import UUID
 from django.db import transaction
 from rest_framework.exceptions import NotFound, ValidationError
 
+from domain.audit.models import AuditEvent
+from domain.audit.services import record_audit_event
 from domain.orders.models import Order
 from domain.restaurants.models import Restaurant
 
@@ -61,6 +63,19 @@ def create_payment(
         idempotency_key=idempotency_key,
         reference=reference,
         recorded_by=recorded_by,
+    )
+    record_audit_event(
+        actor=recorded_by,
+        restaurant=restaurant,
+        action=AuditEvent.Action.PAYMENT_RECORDED,
+        resource_type=AuditEvent.ResourceType.PAYMENT,
+        resource_id=payment.pk,
+        metadata={
+            "order_id": order.pk,
+            "amount": str(payment.amount),
+            "payment_method": payment.payment_method,
+            "status": payment.status,
+        },
     )
     return payment, True
 

@@ -54,24 +54,31 @@ class ReservationConflictTests(TransactionTestCase):
         self.create()
         with self.assertRaises(ReservationConflict):
             create_reservation(
-                restaurant=self.restaurant, customer=self.owner, **self.data("18:30", "19:30")
+                restaurant=self.restaurant,
+                customer=self.owner,
+                actor=self.owner,
+                **self.data("18:30", "19:30"),
             )
         adjacent = create_reservation(
             restaurant=self.restaurant,
             customer=self.owner,
+            actor=self.owner,
             **self.data("19:00", "20:00"),
         )
         self.assertEqual(adjacent.start_time, time(19))
 
     def test_cancelled_booking_does_not_block_and_different_tables_do_not_conflict(self):
         self.create(status=Reservation.Status.CANCELLED)
-        created = create_reservation(restaurant=self.restaurant, customer=self.owner, **self.data())
+        created = create_reservation(
+            restaurant=self.restaurant, customer=self.owner, actor=self.owner, **self.data()
+        )
         other_table = RestaurantTable.objects.create(
             restaurant=self.restaurant, table_number=2, capacity=4
         )
         separate = create_reservation(
             restaurant=self.restaurant,
             customer=self.owner,
+            actor=self.owner,
             **self.data(table_id=other_table.id),
         )
         self.assertNotEqual(created.table_id, separate.table_id)
@@ -82,6 +89,7 @@ class ReservationConflictTests(TransactionTestCase):
         booking = create_reservation(
             restaurant=self.restaurant,
             customer=self.owner,
+            actor=self.owner,
             **self.data(reservation_date=another_day),
         )
         self.assertEqual(booking.reservation_date, another_day)
@@ -99,6 +107,7 @@ class ReservationConflictTests(TransactionTestCase):
                 return create_reservation(
                     restaurant=self.restaurant,
                     customer=self.owner,
+                    actor=self.owner,
                     **self.data(),
                 )
             except ReservationConflict:

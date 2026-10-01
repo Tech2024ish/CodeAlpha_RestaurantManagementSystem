@@ -29,6 +29,7 @@ class PaymentAPITests(TestCase):
         item = MenuItem.objects.create(category=category, name="Soup", price=Decimal("12.50"))
         self.order = create_order(
             restaurant=self.restaurant,
+            actor=self.owner,
             customer=self.owner,
             items=[{"menu_item_id": item.pk, "quantity": 2}],
         )
@@ -38,6 +39,7 @@ class PaymentAPITests(TestCase):
         )
         self.other_order = create_order(
             restaurant=self.other_restaurant,
+            actor=self.outsider,
             customer=self.outsider,
             items=[{"menu_item_id": other_item.pk, "quantity": 1}],
         )

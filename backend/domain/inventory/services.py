@@ -4,6 +4,8 @@ from django.db import transaction
 from django.db.models import Sum
 from rest_framework.exceptions import NotFound, ValidationError
 
+from domain.audit.models import AuditEvent
+from domain.audit.services import record_audit_event
 from domain.restaurants.models import Restaurant
 
 from .ledger import signed_quantity
@@ -11,16 +13,45 @@ from .models import InventoryItem, InventoryMovement
 
 
 @transaction.atomic
-def create_item(*, restaurant: Restaurant, **data) -> InventoryItem:
-    return InventoryItem.objects.create(restaurant=restaurant, **data)
+def create_item(*, restaurant: Restaurant, actor, **data) -> InventoryItem:
+    item = InventoryItem.objects.create(restaurant=restaurant, **data)
+    record_audit_event(
+        actor=actor,
+        restaurant=restaurant,
+        action=AuditEvent.Action.INVENTORY_ITEM_CREATED,
+        resource_type=AuditEvent.ResourceType.INVENTORY_ITEM,
+        resource_id=item.pk,
+        metadata={"name": item.name, "unit": item.unit, "is_active": item.is_active},
+    )
+    return item
 
 
 @transaction.atomic
-def update_item(*, item: InventoryItem, **data) -> InventoryItem:
+def update_item(*, item: InventoryItem, actor, **data) -> InventoryItem:
     item = InventoryItem.objects.select_for_update().get(pk=item.pk)
+    before = {field: getattr(item, field) for field in data}
     for field, value in data.items():
         setattr(item, field, value)
     item.save(update_fields=[*data.keys(), "updated_at"])
+    changes = {
+        field: {"from": before[field], "to": getattr(item, field)}
+        for field in data
+        if before[field] != getattr(item, field)
+    }
+    if changes:
+        archived = before.get("is_active") is True and item.is_active is False
+        record_audit_event(
+            actor=actor,
+            restaurant=item.restaurant,
+            action=(
+                AuditEvent.Action.INVENTORY_ITEM_ARCHIVED
+                if archived
+                else AuditEvent.Action.INVENTORY_ITEM_UPDATED
+            ),
+            resource_type=AuditEvent.ResourceType.INVENTORY_ITEM,
+            resource_id=item.pk,
+            metadata={"changes": changes},
+        )
     return item
 
 
@@ -50,7 +81,7 @@ def create_movement(
     )["total"] or Decimal("0.000")
     if current_balance + delta < 0:
         raise ValidationError({"quantity_delta": "Movement cannot make stock balance negative."})
-    return InventoryMovement.objects.create(
+    movement = InventoryMovement.objects.create(
         item=item,
         movement_type=movement_type,
         quantity_delta=delta,
@@ -58,3 +89,17 @@ def create_movement(
         reference=reference,
         notes=notes,
     )
+    record_audit_event(
+        actor=recorded_by,
+        restaurant=restaurant,
+        action=AuditEvent.Action.INVENTORY_MOVEMENT_RECORDED,
+        resource_type=AuditEvent.ResourceType.INVENTORY_MOVEMENT,
+        resource_id=movement.pk,
+        metadata={
+            "item_id": item.pk,
+            "movement_type": movement.movement_type,
+            "quantity_delta": str(movement.quantity_delta),
+            "unit": item.unit,
+        },
+    )
+    return movement

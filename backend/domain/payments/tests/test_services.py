@@ -24,6 +24,7 @@ class PaymentServiceTests(TestCase):
         item = MenuItem.objects.create(category=category, name="Soup", price=Decimal("12.50"))
         self.order = create_order_service(
             restaurant=self.restaurant,
+            actor=self.owner,
             items=[{"menu_item_id": item.pk, "quantity": 2}],
         )
         self.item = item
@@ -78,14 +79,14 @@ class PaymentServiceTests(TestCase):
     def test_order_scope_and_cancelled_orders_are_enforced(self):
         with self.assertRaises(NotFound):
             self.record(restaurant=self.other_restaurant)
-        cancel_order(restaurant=self.restaurant, order_id=self.order.pk)
+        cancel_order(restaurant=self.restaurant, order_id=self.order.pk, actor=self.owner)
         with self.assertRaises(ValidationError):
             self.record()
 
     def test_payments_prevent_order_cancellation_and_item_amount_changes(self):
         self.record()
         with self.assertRaises(ValidationError):
-            cancel_order(restaurant=self.restaurant, order_id=self.order.pk)
+            cancel_order(restaurant=self.restaurant, order_id=self.order.pk, actor=self.owner)
         with self.assertRaises(ValidationError):
             add_order_item(
                 restaurant=self.restaurant,
