@@ -28,6 +28,7 @@ urlpatterns = [
     path("api/v1/restaurants/", include("domain.payments.restaurant_urls")),
     path("api/v1/restaurants/", include("domain.orders.restaurant_urls")),
     path("api/v1/restaurants/", include("domain.analytics.restaurant_urls")),
+    path("api/v1/restaurants/", include("domain.inventory.restaurant_urls")),
     path("api/v1/menu/", include("domain.menu.urls")),
     path("api/v1/tables/", include("domain.tables.urls")),
     path("api/v1/reservations/", include("domain.reservations.urls")),
