@@ -19,7 +19,7 @@ Register with `email`, `password`, and optional names. Obtain an access/refresh 
 
 `/auth/me/` returns only safe user profile fields. Password changes and completed password resets revoke outstanding refresh tokens. Password-reset requests always return the same response, whether or not the email exists; delivery currently uses Django's configured email backend through the notification abstraction.
 
-Inventory remains a placeholder. `/health/live` is process-only; `/health/ready` validates database connectivity.
+Inventory management is available under the restaurant-scoped routes below; the legacy unscoped `/inventory/` root remains a placeholder and does not expose tenant data. `/health/live` is process-only; `/health/ready` validates database connectivity.
 
 Restaurant management endpoints are JWT-protected and scoped to the authenticated owner: `GET, POST /restaurants/` and `GET, PUT, PATCH, DELETE /restaurants/{id}/`. Menu management follows the same ownership boundary with `/menu/categories/` and `/menu/items/`; optional query filters are `restaurant`, `category`, `active`, `available`, and `search` as applicable. `GET /restaurants/{id}/menu/` is public and returns only active restaurant categories and available items.
 
@@ -47,6 +47,27 @@ Advanced analytics are read-only and follow the same OWNER/MANAGER authorization
 `GET /restaurants/{restaurant_id}/analytics/payment-collection/` reports completed payment events posted within the date range, including total amount, transaction count, average transaction amount, and the existing payment-method breakdown. `GET /restaurants/{restaurant_id}/analytics/performance-summary/` combines order-cohort metrics with payment-event metrics: `gross_sales`, order payment status counts, and `outstanding_amount` refer to non-cancelled orders created within the range (outstanding is current as of the report); `amount_collected` and `payment_transaction_count` refer to payments recorded within the range. Consequently those values need not reconcile when payment events occur outside the order cohort period. `average_order_value` is gross sales divided by the count of non-cancelled orders created in the range, rounded to two decimal places; an empty cohort returns `0.00`.
 
 The existing `/restaurants/{restaurant_id}/reports/order-statuses/` already provides the Phase 10 revenue-by-status breakdown: each existing order status includes `order_count` and `total_order_value` (gross order value). No duplicate endpoint or status enumeration was added.
+
+Inventory endpoints are JWT-protected and restaurant-scoped. Owners and managers can
+create and update item metadata and record stock movements; staff can only read.
+Unknown or unauthorized restaurant/item IDs return 404. Item lists support `active`
+(`true`/`false`), `search`, and shared pagination. Movement history supports
+`movement_type` and shared pagination. Inventory units are `each`, `g`, `kg`, `ml`,
+or `l`; no unit conversion is performed. Movement types are `receipt`, `issue`,
+`waste`, and `adjustment`. Receipts add quantity, issues/waste subtract the absolute
+quantity supplied, and adjustments accept a signed delta. A movement that would
+make the ledger balance negative is rejected. Movement actor and timestamp are
+server-controlled; movement records cannot be edited or deleted.
+
+- `GET, POST /api/v1/restaurants/{restaurant_id}/inventory/items/`
+- `GET, PATCH /api/v1/restaurants/{restaurant_id}/inventory/items/{item_id}/`
+- `GET, POST /api/v1/restaurants/{restaurant_id}/inventory/items/{item_id}/movements/`
+
+Item responses include the balance derived from ledger movements. Item names are
+unique within a restaurant. Items with history are archived via `is_active=false`;
+their units cannot be changed once movements exist. Inventory is manually recorded
+and is not automatically consumed by orders. The unscoped `GET /api/v1/inventory/`
+route remains a 501 placeholder to avoid introducing an unscoped inventory API.
 
 ## CSV exports
 
