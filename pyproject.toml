@@ -12,6 +12,7 @@ dependencies = [
   "djangorestframework>=3.15,<3.17",
   "djangorestframework-simplejwt>=5.3,<5.6",
   "psycopg[binary]>=3.2,<3.3",
+  "gunicorn>=23,<24",
 ]
 
 [project.optional-dependencies]
